@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRS Properti - Manajemen Pelanggan</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6', // Teal
+                            600: '#0d9488',
+                            700: '#0f766e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        .sidebar-transition {
+            transition: transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased overflow-hidden">
+
+    <div class="flex h-screen w-full">
+        
+        <!-- Mobile Sidebar Overlay -->
+        <div id="sidebar-overlay" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-20 hidden lg:hidden" onclick="toggleSidebar()"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-30 w-64 bg-white border-r border-gray-200 transform -translate-x-full lg:translate-x-0 sidebar-transition flex flex-col h-full shadow-lg lg:shadow-none">
+            <!-- Logo area -->
+            <div class="flex items-center justify-center h-16 border-b border-gray-200 px-6">
+                <div class="flex items-center gap-2 text-primary-600 font-bold text-xl tracking-tight">
+                    <i class="fa-solid fa-building-user text-2xl"></i>
+                    <span>PropCRS.</span>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+                <a href="javascript:void(0)" onclick="switchView('dashboard')" id="nav-dashboard" class="nav-link flex items-center gap-3 px-3 py-2.5 bg-primary-50 text-primary-700 rounded-lg font-medium">
+                    <i class="fa-solid fa-chart-pie w-5 text-center"></i>
+                    Beranda
+                </a>
+                <a href="javascript:void(0)" onclick="switchView('customers')" id="nav-customers" class="nav-link flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-gray-50 hover:text-gray-900 rounded-lg transition-colors">
+                    <i class="fa-solid fa-users w-5 text-center"></i>
+                    Data Pelanggan
+                    <span class="ml-auto bg-primary-100 text-primary-700 py-0.5 px-2 rounded-full text-xs font-bold">12</span>
+                </a>
+                <a href="javascript:void(0)" onclick="switchView('listing')" id="nav-listing" class="nav-link flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-gray-50 hover:text-gray-900 rounded-lg transition-colors">
+                    <i class="fa-solid fa-house-chimney w-5 text-center"></i>
+                    Listing Properti
+                </a>
+                <a href="javascript:void(0)" class="flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-gray-50 hover:text-gray-900 rounded-lg transition-colors">
+                    <i class="fa-solid fa-calendar-check w-5 text-center"></i>
+                    Jadwal Temu
+                </a>
+                <a href="javascript:void(0)" class="flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-gray-50 hover:text-gray-900 rounded-lg transition-colors">
+                    <i class="fa-solid fa-file-invoice-dollar w-5 text-center"></i>
+                    Transaksi
+                </a>
+            </nav>
+
+            <!-- Bottom Settings -->
+            <div class="p-4 border-t border-gray-200">
+                <a href="javascript:void(0)" class="flex items-center gap-3 px-3 py-2 text-gray-600 hover:text-gray-900 transition-colors">
+                    <i class="fa-solid fa-gear w-5 text-center"></i>
+                    Pengaturan
+                </a>
+                <a href="javascript:void(0)" class="flex items-center gap-3 px-3 py-2 text-red-500 hover:text-red-700 transition-colors mt-1">
+                    <i class="fa-solid fa-arrow-right-from-bracket w-5 text-center"></i>
+                    Keluar
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col overflow-hidden w-full relative">
+            
+            <!-- Topbar -->
+            <header class="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 sm:px-6 lg:px-8 shrink-0 z-10">
+                <div class="flex items-center gap-4">
+                    <button onclick="toggleSidebar()" class="text-gray-500 hover:text-gray-700 focus:outline-none lg:hidden">
+                        <i class="fa-solid fa-bars text-xl"></i>
+                    </button>
+                    
+                    <!-- Search Bar -->
+                    <div class="relative hidden sm:block">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-magnifying-glass text-gray-400"></i>
+                        </div>
+                        <input type="text" placeholder="Cari pelanggan, properti..." class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-full leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-shadow">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <!-- Notifications -->
+                    <button class="relative p-2 text-gray-400 hover:text-gray-500 transition-colors">
+                        <i class="fa-regular fa-bell text-xl"></i>
+                        <span class="absolute top-1.5 right-1.5 block h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"></span>
+                    </button>
+                    
+                    <!-- Profile Dropdown -->
+                    <div class="flex items-center gap-3 cursor-pointer pl-4 border-l border-gray-200">
+                        <img class="h-8 w-8 rounded-full object-cover border border-gray-200" src="https://placehold.co/100x100/14b8a6/ffffff?text=DK" alt="Admin Profile">
+                        <div class="hidden md:block text-sm">
+                            <p class="font-medium text-gray-700">Dyah Khoyriyah</p>
+                            <p class="text-xs text-gray-500">Agen Senior</p>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-xs text-gray-400 hidden md:block"></i>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Scrollable Area -->
+            <main class="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 p-4 sm:p-6 lg:p-8">
+                
+                <div id="dashboard-view" class="view-section block">
+                    <div class="flex justify-between items-end mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold text-gray-900">Dashboard Prospek</h1>
+                        </div>
+                    <button onclick="openModal('customer-modal')" class="hidden sm:flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        <i class="fa-solid fa-plus"></i> Tambah Pelanggan
+                    </button>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <!-- Card 1 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center">
+                        <div class="p-3 rounded-lg bg-blue-50 text-blue-600 mr-4">
+                            <i class="fa-solid fa-users text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Total Prospek</p>
+                            <p class="text-2xl font-bold text-gray-900">1,248</p>
+                        </div>
+                    </div>
+                    <!-- Card 2 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center">
+                        <div class="p-3 rounded-lg bg-orange-50 text-orange-600 mr-4">
+                            <i class="fa-solid fa-fire text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Prospek Hangat (Hot)</p>
+                            <p class="text-2xl font-bold text-gray-900">142</p>
+                        </div>
+                    </div>
+                    <!-- Card 3 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center">
+                        <div class="p-3 rounded-lg bg-green-50 text-green-600 mr-4">
+                            <i class="fa-solid fa-handshake text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Closing Bulan Ini</p>
+                            <p class="text-2xl font-bold text-gray-900">28</p>
+                        </div>
+                    </div>
+                    <!-- Card 4 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center">
+                        <div class="p-3 rounded-lg bg-purple-50 text-purple-600 mr-4">
+                            <i class="fa-solid fa-house-user text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Survey Terjadwal</p>
+                            <p class="text-2xl font-bold text-gray-900">15</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                    <!-- Chart Section -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 lg:col-span-2">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-lg font-bold text-gray-800">Tren Akuisisi Pelanggan</h2>
+                            <select class="bg-gray-50 border border-gray-200 text-gray-700 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2 outline-none">
+                                <option>6 Bulan Terakhir</option>
+                                <option>Tahun Ini</option>
+                            </select>
+                        </div>
+                        <div class="relative h-64 w-full">
+                            <canvas id="leadsChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Tasks/Reminders Section -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 lg:col-span-1 flex flex-col">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-lg font-bold text-gray-800">Tugas Hari Ini</h2>
+                            <button class="text-primary-600 hover:text-primary-800 text-sm font-medium">Lihat Semua</button>
+                        </div>
+                        <div class="flex-1 overflow-y-auto space-y-3">
+                            <!-- Task Item -->
+                            <div class="flex items-start gap-3 p-3 rounded-lg border border-gray-100 bg-gray-50 hover:bg-white transition-colors cursor-pointer">
+                                <div class="mt-0.5 text-orange-500"><i class="fa-solid fa-phone-volume"></i></div>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-800">Follow up Bpk. Budi</p>
+                                    <p class="text-xs text-gray-500">Minat: Cluster Emerald (Rp 1.2M)</p>
+                                    <p class="text-xs font-medium text-gray-600 mt-1"><i class="fa-regular fa-clock mr-1"></i> 10:00 WIB</p>
+                                </div>
+                            </div>
+                            <!-- Task Item -->
+                            <div class="flex items-start gap-3 p-3 rounded-lg border border-gray-100 bg-gray-50 hover:bg-white transition-colors cursor-pointer">
+                                <div class="mt-0.5 text-primary-500"><i class="fa-solid fa-location-dot"></i></div>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-800">Temani Survey Ibu Siti</p>
+                                    <p class="text-xs text-gray-500">Lokasi: Apartemen Sudirman Suites</p>
+                                    <p class="text-xs font-medium text-gray-600 mt-1"><i class="fa-regular fa-clock mr-1"></i> 13:30 WIB</p>
+                                </div>
+                            </div>
+                            <!-- Task Item -->
+                            <div class="flex items-start gap-3 p-3 rounded-lg border border-gray-100 bg-gray-50 hover:bg-white transition-colors cursor-pointer">
+                                <div class="mt-0.5 text-blue-500"><i class="fa-solid fa-file-signature"></i></div>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-800">Siapkan Dokumen KPR</p>
+                                    <p class="text-xs text-gray-500">Klien: Reza Rahadian</p>
+                                    <p class="text-xs font-medium text-gray-600 mt-1"><i class="fa-regular fa-clock mr-1"></i> 16:00 WIB</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Customer Table -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+                    <div class="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <h2 class="text-lg font-bold text-gray-800">Daftar Pelanggan Terbaru</h2>
+                        <div class="flex gap-2">
+                            <button class="px-3 py-1.5 border border-gray-200 text-gray-600 rounded-lg text-sm hover:bg-gray-50 transition"><i class="fa-solid fa-filter mr-1"></i> Filter</button>
+                            <button class="px-3 py-1.5 border border-gray-200 text-gray-600 rounded-lg text-sm hover:bg-gray-50 transition"><i class="fa-solid fa-download mr-1"></i> Ekspor</button>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm text-gray-600">
+                            <thead class="bg-gray-50 text-gray-700 text-xs uppercase font-semibold">
+                                <tr>
+                                    <th scope="col" class="px-6 py-4 rounded-tl-lg">Info Pelanggan</th>
+                                    <th scope="col" class="px-6 py-4">Kontak</th>
+                                    <th scope="col" class="px-6 py-4">Minat Properti</th>
+                                    <th scope="col" class="px-6 py-4">Anggaran</th>
+                                    <th scope="col" class="px-6 py-4">Status</th>
+                                    <th scope="col" class="px-6 py-4 text-center rounded-tr-lg">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <!-- Row 1 -->
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center gap-3">
+                                            <div class="h-9 w-9 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                                                DR
+                                            </div>
+                                            <div>
+                                                <div class="font-semibold text-gray-900">Dimas Ramadhan</div>
+                                                <div class="text-xs text-gray-500">Masuk: 12 Okt 2023</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">0812-3456-7890</div>
+                                        <div class="text-xs text-gray-500">dimas@email.com</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">Rumah Tapak (2 Lantai)</div>
+                                        <div class="text-xs text-gray-500">Jakarta Selatan</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                                        Rp 1.5 M - 2 M
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                                            <span class="w-1.5 h-1.5 bg-orange-500 rounded-full mr-1.5"></span> Hot Lead
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                                        <button class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                        <button class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Lihat Detail"><i class="fa-regular fa-eye text-lg"></i></button>
+                                    </td>
+                                </tr>
+                                
+                                <!-- Row 2 -->
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center gap-3">
+                                            <img src="https://placehold.co/100x100/fca5a5/ffffff?text=AW" alt="Profile" class="h-9 w-9 rounded-full object-cover">
+                                            <div>
+                                                <div class="font-semibold text-gray-900">Anita Wijaya</div>
+                                                <div class="text-xs text-gray-500">Masuk: 10 Okt 2023</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">0856-7788-9900</div>
+                                        <div class="text-xs text-gray-500">anita.w@email.com</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">Apartemen (2BR)</div>
+                                        <div class="text-xs text-gray-500">Tangerang Selatan</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                                        Rp 800 Jt - 1 M
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                            <span class="w-1.5 h-1.5 bg-yellow-500 rounded-full mr-1.5"></span> Negosiasi
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                                        <button class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                        <button class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Lihat Detail"><i class="fa-regular fa-eye text-lg"></i></button>
+                                    </td>
+                                </tr>
+
+                                <!-- Row 3 -->
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center gap-3">
+                                            <div class="h-9 w-9 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold">
+                                                HS
+                                            </div>
+                                            <div>
+                                                <div class="font-semibold text-gray-900">Hendra Saputra</div>
+                                                <div class="text-xs text-gray-500">Masuk: 05 Okt 2023</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">0811-2233-4455</div>
+                                        <div class="text-xs text-gray-500">hendra.spt@email.com</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">Ruko Komersial</div>
+                                        <div class="text-xs text-gray-500">Bekasi Barat</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                                        Rp 2.5 M - 3 M
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            <span class="w-1.5 h-1.5 bg-green-500 rounded-full mr-1.5"></span> Closing
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                                        <button class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                        <button class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Lihat Detail"><i class="fa-regular fa-eye text-lg"></i></button>
+                                    </td>
+                                </tr>
+                                
+                                <!-- Row 4 -->
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center gap-3">
+                                            <div class="h-9 w-9 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center font-bold">
+                                                CW
+                                            </div>
+                                            <div>
+                                                <div class="font-semibold text-gray-900">Cindy Wowor</div>
+                                                <div class="text-xs text-gray-500">Masuk: 15 Okt 2023</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">0822-1111-2222</div>
+                                        <div class="text-xs text-gray-500">cindy.wow@email.com</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-gray-900">Rumah Tapak (1 Lantai)</div>
+                                        <div class="text-xs text-gray-500">Depok</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                                        < Rp 600 Jt
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                            <span class="w-1.5 h-1.5 bg-blue-500 rounded-full mr-1.5"></span> Follow Up Baru
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                                        <button class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                        <button class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Lihat Detail"><i class="fa-regular fa-eye text-lg"></i></button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination -->
+                    <div class="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+                        <span class="text-sm text-gray-500">Menampilkan 1 hingga 4 dari 1,248 data</span>
+                        <div class="flex gap-1">
+                            <button class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50 disabled:opacity-50" disabled>Sebelumnya</button>
+                            <button class="px-3 py-1 bg-primary-600 text-white rounded hover:bg-primary-700">1</button>
+                            <button class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">2</button>
+                            <button class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">3</button>
+                            <button class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">Selanjutnya</button>
+                        </div>
+                    </div>
+                </div>
+                </div> <!-- Akhir dari Dashboard View -->
+
+                <div id="customers-view" class="view-section hidden">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <div>
+                            <h1 class="text-2xl font-bold text-gray-900">Data Pelanggan (Leads)</h1>
+                            <p class="text-sm text-gray-500 mt-1">Kelola prospek, negosiasi, dan jadwal pelanggan Anda.</p>
+                        </div>
+                        <div class="flex gap-2 w-full sm:w-auto">
+                            <button onclick="showToast('Fitur Ekspor CSV sedang disiapkan!', 'info')" class="flex-1 sm:flex-none items-center justify-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                                <i class="fa-solid fa-file-export"></i> Ekspor CSV
+                            </button>
+                            <button onclick="openModal('customer-modal')" class="flex-1 sm:flex-none items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                                <i class="fa-solid fa-user-plus"></i> Tambah Pelanggan
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter Area -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row gap-4">
+                        <div class="relative flex-1">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="fa-solid fa-magnifying-glass text-gray-400"></i>
+                            </div>
+                            <input type="text" placeholder="Cari nama, email, atau no HP..." class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 sm:text-sm">
+                        </div>
+                        <div class="flex flex-wrap md:flex-nowrap gap-3">
+                            <select class="border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                                <option value="">Semua Status</option>
+                                <option value="hot">Hot Lead</option>
+                                <option value="negosiasi">Negosiasi</option>
+                                <option value="closing">Closing</option>
+                            </select>
+                            <select class="border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                                <option value="">Tipe Properti</option>
+                                <option value="rumah">Rumah Tapak</option>
+                                <option value="apartemen">Apartemen</option>
+                                <option value="ruko">Ruko</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <!-- Table Database Lengkap -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm text-gray-600">
+                                <thead class="bg-gray-50 text-gray-700 text-xs uppercase font-semibold border-b border-gray-100">
+                                    <tr>
+                                        <th scope="col" class="px-6 py-4">Nama & Tanggal</th>
+                                        <th scope="col" class="px-6 py-4">Kontak Info</th>
+                                        <th scope="col" class="px-6 py-4">Minat Properti</th>
+                                        <th scope="col" class="px-6 py-4">Anggaran / KPR</th>
+                                        <th scope="col" class="px-6 py-4">Status Prospek</th>
+                                        <th scope="col" class="px-6 py-4 text-center">Tindakan</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="flex items-center gap-3">
+                                                <div class="h-9 w-9 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">DR</div>
+                                                <div>
+                                                    <div class="font-semibold text-gray-900">Dimas Ramadhan</div>
+                                                    <div class="text-xs text-gray-500">Masuk: 12 Okt 2023</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">0812-3456-7890</div>
+                                            <div class="text-xs text-gray-500">dimas@email.com</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">Rumah Tapak (2 Lantai)</div>
+                                            <div class="text-xs text-gray-500">Kebayoran, Jakarta Sel.</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="font-medium text-gray-900">Rp 1.5 M - 2 M</div>
+                                            <div class="text-xs text-gray-500">Rencana KPR</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                                                <span class="w-1.5 h-1.5 bg-orange-500 rounded-full mr-1.5"></span> Hot Lead
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-center">
+                                            <button onclick="window.open('https://wa.me/6281234567890', '_blank')" class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                            <button onclick="openModal('customer-modal', 'Dimas Ramadhan')" class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Edit Data"><i class="fa-regular fa-pen-to-square text-lg"></i></button>
+                                            <button onclick="confirmDelete('Dimas Ramadhan')" class="text-gray-400 hover:text-red-600 mx-1 transition-colors" title="Hapus"><i class="fa-regular fa-trash-can text-lg"></i></button>
+                                        </td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="flex items-center gap-3">
+                                                <img src="https://placehold.co/100x100/fca5a5/ffffff?text=AW" alt="Profile" class="h-9 w-9 rounded-full object-cover">
+                                                <div>
+                                                    <div class="font-semibold text-gray-900">Anita Wijaya</div>
+                                                    <div class="text-xs text-gray-500">Masuk: 10 Okt 2023</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">0856-7788-9900</div>
+                                            <div class="text-xs text-gray-500">anita.w@email.com</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">Apartemen (2BR)</div>
+                                            <div class="text-xs text-gray-500">Bintaro, Tangsel</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="font-medium text-gray-900">Rp 800 Jt - 1 M</div>
+                                            <div class="text-xs text-gray-500">Cash Bertahap</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                                <span class="w-1.5 h-1.5 bg-yellow-500 rounded-full mr-1.5"></span> Negosiasi
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-center">
+                                            <button onclick="window.open('https://wa.me/6285677889900', '_blank')" class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                            <button onclick="openModal('customer-modal', 'Anita Wijaya')" class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Edit Data"><i class="fa-regular fa-pen-to-square text-lg"></i></button>
+                                            <button onclick="confirmDelete('Anita Wijaya')" class="text-gray-400 hover:text-red-600 mx-1 transition-colors" title="Hapus"><i class="fa-regular fa-trash-can text-lg"></i></button>
+                                        </td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="flex items-center gap-3">
+                                                <div class="h-9 w-9 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold">HS</div>
+                                                <div>
+                                                    <div class="font-semibold text-gray-900">Hendra Saputra</div>
+                                                    <div class="text-xs text-gray-500">Masuk: 05 Okt 2023</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">0811-2233-4455</div>
+                                            <div class="text-xs text-gray-500">hendra.spt@email.com</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-gray-900">Ruko Komersial</div>
+                                            <div class="text-xs text-gray-500">Summarecon, Bekasi</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="font-medium text-gray-900">Rp 2.5 M - 3 M</div>
+                                            <div class="text-xs text-gray-500">KPR Disetujui</div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                <span class="w-1.5 h-1.5 bg-green-500 rounded-full mr-1.5"></span> Closing
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-center">
+                                            <button onclick="window.open('https://wa.me/6281122334455', '_blank')" class="text-gray-400 hover:text-primary-600 mx-1 transition-colors" title="Hubungi via WA"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                                            <button onclick="openModal('customer-modal', 'Hendra Saputra')" class="text-gray-400 hover:text-blue-600 mx-1 transition-colors" title="Edit Data"><i class="fa-regular fa-pen-to-square text-lg"></i></button>
+                                            <button onclick="confirmDelete('Hendra Saputra')" class="text-gray-400 hover:text-red-600 mx-1 transition-colors" title="Hapus"><i class="fa-regular fa-trash-can text-lg"></i></button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="px-6 py-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+                            <span class="text-sm text-gray-500">Menampilkan 1 hingga 3 dari 124 data (Filter Aktif)</span>
+                            <div class="flex gap-1">
+                                <button onclick="showToast('Ini sudah halaman pertama', 'info')" class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50 disabled:opacity-50" disabled>Sebelumnya</button>
+                                <button class="px-3 py-1 bg-primary-600 text-white rounded hover:bg-primary-700">1</button>
+                                <button onclick="changePage(2)" class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">2</button>
+                                <button onclick="changePage(3)" class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">3</button>
+                                <span class="px-2 py-1 text-gray-400">...</span>
+                                <button onclick="changePage(12)" class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">12</button>
+                                <button onclick="changePage(2)" class="px-3 py-1 border border-gray-200 rounded text-gray-500 hover:bg-gray-50">Selanjutnya</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Listing Properti View -->
+                <div id="listing-view" class="view-section hidden">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <div>
+                            <h1 class="text-2xl font-bold text-gray-900">Katalog Properti</h1>
+                            <p class="text-sm text-gray-500 mt-1">Kelola dan bagikan daftar properti yang tersedia kepada prospek Anda.</p>
+                        </div>
+                        <div class="flex gap-2 w-full sm:w-auto">
+                            <button onclick="openModal('property-modal')" class="flex-1 sm:flex-none items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                                <i class="fa-solid fa-plus"></i> Tambah Properti
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter Area Properti -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row gap-4">
+                        <div class="relative flex-1">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="fa-solid fa-magnifying-glass text-gray-400"></i>
+                            </div>
+                            <input type="text" id="search-property" onkeyup="filterProperties()" placeholder="Cari nama cluster, area, atau ID properti..." class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 sm:text-sm">
+                        </div>
+                        <div class="flex flex-wrap md:flex-nowrap gap-3">
+                            <select id="filter-type" onchange="filterProperties()" class="border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                                <option value="">Semua Tipe</option>
+                                <option value="rumah">Rumah Tapak</option>
+                                <option value="apartemen">Apartemen</option>
+                                <option value="ruko">Komersial/Ruko</option>
+                                <option value="tanah">Tanah Kavling</option>
+                            </select>
+                            <select id="filter-price" onchange="filterProperties()" class="border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm text-gray-700 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                                <option value="">Rentang Harga</option>
+                                <option value="bawah500">< Rp 500 Juta</option>
+                                <option value="500-1m">Rp 500 Juta - 1 Miliar</option>
+                                <option value="1m-3m">Rp 1 Miliar - 3 Miliar</option>
+                                <option value="atas3m">> Rp 3 Miliar</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Grid Properti -->
+                    <div id="property-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                        
+                        <!-- Properti Card 1 -->
+                        <div class="property-card bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow flex flex-col group" data-type="rumah" data-price="1450000000">
+                            <div class="relative h-48 w-full overflow-hidden">
+                                <img src="https://placehold.co/600x400/94a3b8/ffffff?text=Rumah+Minimalis" alt="Property Image" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                <div class="absolute top-3 left-3">
+                                    <span class="bg-green-500 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-sm">Tersedia</span>
+                                </div>
+                                <div class="absolute top-3 right-3 text-white bg-black bg-opacity-40 p-2 rounded-full hover:bg-opacity-60 cursor-pointer backdrop-blur-sm transition-all">
+                                    <i class="fa-regular fa-heart"></i>
+                                </div>
+                            </div>
+                            <div class="p-4 flex-1 flex flex-col">
+                                <h3 class="text-xl font-bold text-primary-600 mb-1">Rp 1.450.000.000</h3>
+                                <p class="text-gray-900 font-semibold text-sm mb-1 line-clamp-1">Cluster Emerald Residence - Tipe 72</p>
+                                <p class="text-gray-500 text-xs mb-4"><i class="fa-solid fa-location-dot mr-1"></i> Kebayoran Baru, Jakarta Selatan</p>
+                                
+                                <div class="grid grid-cols-3 gap-2 text-gray-600 text-sm border-t border-gray-100 pt-3 mt-auto">
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Kamar Tidur">
+                                        <i class="fa-solid fa-bed text-gray-400 mb-1"></i> <span class="font-medium">3</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Kamar Mandi">
+                                        <i class="fa-solid fa-bath text-gray-400 mb-1"></i> <span class="font-medium">2</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Luas Bangunan/Tanah (m²)">
+                                        <i class="fa-solid fa-ruler-combined text-gray-400 mb-1"></i> <span class="font-medium text-xs">72/90</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4 flex gap-2">
+                                    <button onclick="showToast('Membuka halaman edit properti...', 'info')" class="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">Detail</button>
+                                    <button onclick="showToast('Brosur dan Link disalin ke clipboard!', 'success')" class="flex-1 py-2 bg-primary-50 text-primary-700 rounded-lg text-sm font-medium hover:bg-primary-100 transition-colors flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-share-nodes"></i> Bagikan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Properti Card 2 -->
+                        <div class="property-card bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow flex flex-col group" data-type="apartemen" data-price="850000000">
+                            <div class="relative h-48 w-full overflow-hidden">
+                                <img src="https://placehold.co/600x400/cbd5e1/ffffff?text=Apartemen+Studio" alt="Property Image" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                <div class="absolute top-3 left-3">
+                                    <span class="bg-blue-500 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-sm">Hot Unit</span>
+                                </div>
+                                <div class="absolute top-3 right-3 text-white bg-black bg-opacity-40 p-2 rounded-full hover:bg-opacity-60 cursor-pointer backdrop-blur-sm transition-all">
+                                    <i class="fa-regular fa-heart"></i>
+                                </div>
+                            </div>
+                            <div class="p-4 flex-1 flex flex-col">
+                                <h3 class="text-xl font-bold text-primary-600 mb-1">Rp 850.000.000</h3>
+                                <p class="text-gray-900 font-semibold text-sm mb-1 line-clamp-1">Sudirman Suites - 2BR Tower A</p>
+                                <p class="text-gray-500 text-xs mb-4"><i class="fa-solid fa-location-dot mr-1"></i> CBD Sudirman, Jakarta Pusat</p>
+                                
+                                <div class="grid grid-cols-3 gap-2 text-gray-600 text-sm border-t border-gray-100 pt-3 mt-auto">
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Kamar Tidur">
+                                        <i class="fa-solid fa-bed text-gray-400 mb-1"></i> <span class="font-medium">2</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Kamar Mandi">
+                                        <i class="fa-solid fa-bath text-gray-400 mb-1"></i> <span class="font-medium">1</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Luas Bangunan (m²)">
+                                        <i class="fa-solid fa-building text-gray-400 mb-1"></i> <span class="font-medium text-xs">45 m²</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4 flex gap-2">
+                                    <button onclick="showToast('Membuka halaman detail properti...', 'info')" class="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">Detail</button>
+                                    <button onclick="showToast('Brosur dan Link disalin ke clipboard!', 'success')" class="flex-1 py-2 bg-primary-50 text-primary-700 rounded-lg text-sm font-medium hover:bg-primary-100 transition-colors flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-share-nodes"></i> Bagikan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Properti Card 3 -->
+                        <div class="property-card bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow flex flex-col group opacity-75" data-type="ruko" data-price="2800000000">
+                            <div class="relative h-48 w-full overflow-hidden">
+                                <img src="https://placehold.co/600x400/64748b/ffffff?text=Ruko+Komersial" alt="Property Image" class="w-full h-full object-cover grayscale">
+                                <div class="absolute top-3 left-3">
+                                    <span class="bg-gray-600 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-sm">Terjual</span>
+                                </div>
+                            </div>
+                            <div class="p-4 flex-1 flex flex-col">
+                                <h3 class="text-xl font-bold text-gray-500 mb-1">Rp 2.800.000.000</h3>
+                                <p class="text-gray-600 font-semibold text-sm mb-1 line-clamp-1">Ruko Sentra Bisnis Boulevard</p>
+                                <p class="text-gray-400 text-xs mb-4"><i class="fa-solid fa-location-dot mr-1"></i> Summarecon Bekasi</p>
+                                
+                                <div class="grid grid-cols-3 gap-2 text-gray-500 text-sm border-t border-gray-100 pt-3 mt-auto">
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Lantai">
+                                        <i class="fa-solid fa-layer-group text-gray-400 mb-1"></i> <span class="font-medium">3 Lantai</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Kamar Mandi">
+                                        <i class="fa-solid fa-bath text-gray-400 mb-1"></i> <span class="font-medium">3</span>
+                                    </div>
+                                    <div class="flex flex-col items-center justify-center p-1 bg-gray-50 rounded" title="Luas Bangunan/Tanah (m²)">
+                                        <i class="fa-solid fa-ruler-combined text-gray-400 mb-1"></i> <span class="font-medium text-xs">150/60</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4 flex gap-2">
+                                    <button class="w-full py-2 bg-gray-100 rounded-lg text-sm font-medium text-gray-500 cursor-not-allowed">Unit Sudah Terjual</button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                    
+                    <!-- Pesan Jika Properti Tidak Ditemukan -->
+                    <div id="no-property-msg" class="hidden text-center py-10">
+                        <i class="fa-regular fa-folder-open text-4xl text-gray-300 mb-3"></i>
+                        <p class="text-gray-500 font-medium">Properti yang Anda cari tidak ditemukan.</p>
+                        <button onclick="document.getElementById('search-property').value=''; document.getElementById('filter-type').value=''; document.getElementById('filter-price').value=''; filterProperties();" class="mt-3 text-primary-600 text-sm font-medium hover:underline">Reset Pencarian</button>
+                    </div>
+                </div>
+                
+                <footer class="text-center text-sm text-gray-500 mt-8">
+                    &copy; 2026 Sistem Relasi Pelanggan Properti. Dibuat untuk Agen Profesional.
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- Modal Form Tambah/Edit Pelanggan -->
+    <div id="customer-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 transform scale-95 transition-transform duration-300 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h3 id="modal-title" class="text-lg font-bold text-gray-800">Tambah Pelanggan Baru</h3>
+                <button onclick="closeModal('customer-modal')" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="px-6 py-4 overflow-y-auto flex-1">
+                <form id="customer-form" class="space-y-4" onsubmit="event.preventDefault(); saveCustomer();">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap</label>
+                        <input type="text" id="cust-name" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Contoh: Budi Santoso">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Nomor WhatsApp</label>
+                            <input type="tel" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Contoh: 0812...">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                            <input type="email" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="budi@email.com">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Minat Properti</label>
+                        <input type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Contoh: Rumah Tapak, Apartemen...">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Anggaran</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm">
+                                <option>< Rp 500 Jt</option>
+                                <option>Rp 500 Jt - 1 M</option>
+                                <option>Rp 1 M - 2 M</option>
+                                <option>> Rp 2 M</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Status Prospek</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm">
+                                <option>Follow Up Baru</option>
+                                <option>Hot Lead</option>
+                                <option>Negosiasi</option>
+                                <option>Closing</option>
+                            </select>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50">
+                <button onclick="closeModal('customer-modal')" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-100 transition-colors">Batal</button>
+                <button type="button" onclick="saveCustomer()" class="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 transition-colors shadow-sm">Simpan Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Hapus -->
+    <div id="delete-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm mx-4 transform scale-95 transition-transform duration-300 p-6 text-center">
+            <div class="w-16 h-16 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-triangle-exclamation text-3xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-gray-900 mb-2">Hapus Data Pelanggan?</h3>
+            <p class="text-sm text-gray-500 mb-6">Apakah Anda yakin ingin menghapus data <strong id="delete-target-name"></strong>? Tindakan ini tidak dapat dibatalkan.</p>
+            <div class="flex justify-center gap-3">
+                <button onclick="closeModal('delete-modal')" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-100 transition-colors">Batal</button>
+                <button onclick="executeDelete()" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors shadow-sm">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Form Tambah Properti -->
+    <div id="property-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 transform scale-95 transition-transform duration-300 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800">Tambah Listing Properti</h3>
+                <button onclick="closeModal('property-modal')" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="px-6 py-4 overflow-y-auto flex-1">
+                <form id="property-form" class="space-y-4" onsubmit="event.preventDefault(); saveProperty();">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Nama / Judul Properti</label>
+                        <input type="text" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Contoh: Cluster Emerald Residence Tipe 72">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Tipe Properti</label>
+                            <select class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm">
+                                <option value="rumah">Rumah Tapak</option>
+                                <option value="apartemen">Apartemen</option>
+                                <option value="ruko">Komersial/Ruko</option>
+                                <option value="tanah">Tanah Kavling</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Harga (Rp)</label>
+                            <input type="number" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Misal: 1500000000 (tanpa titik)">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Lokasi</label>
+                        <input type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="Contoh: Jakarta Selatan">
+                    </div>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">K. Tidur</label>
+                            <input type="number" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="0">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">K. Mandi</label>
+                            <input type="number" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="0">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">L.B / L.T</label>
+                            <input type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none text-sm" placeholder="72/90">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50">
+                <button onclick="closeModal('property-modal')" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-100 transition-colors">Batal</button>
+                <button type="button" onclick="saveProperty()" class="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 transition-colors shadow-sm">Simpan Properti</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // Sidebar Toggle Logic for Mobile
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('sidebar-overlay');
+        
+        function toggleSidebar() {
+            const isClosed = sidebar.classList.contains('-translate-x-full');
+            if (isClosed) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function switchView(viewId) {
+            // Sembunyikan semua section
+            const views = document.querySelectorAll('.view-section');
+            views.forEach(view => {
+                view.classList.add('hidden');
+                view.classList.remove('block');
+            });
+            
+            // Tampilkan section yang dituju
+            const targetView = document.getElementById(viewId + '-view');
+            if(targetView) {
+                targetView.classList.remove('hidden');
+                targetView.classList.add('block');
+            }
+
+            // Reset warna tombol navigasi
+            const navLinks = document.querySelectorAll('.nav-link');
+            navLinks.forEach(link => {
+                link.classList.remove('bg-primary-50', 'text-primary-700', 'font-medium');
+                link.classList.add('text-gray-600', 'hover:bg-gray-50', 'hover:text-gray-900');
+            });
+
+            // Beri warna aktif pada menu yang sedang dipilih
+            const activeLink = document.getElementById('nav-' + viewId);
+            if(activeLink) {
+                activeLink.classList.remove('text-gray-600', 'hover:bg-gray-50', 'hover:text-gray-900');
+                activeLink.classList.add('bg-primary-50', 'text-primary-700', 'font-medium');
+            }
+
+            // Otomatis tutup menu sidebar jika diakses dari Handphone
+            if (window.innerWidth < 1024 && !sidebar.classList.contains('-translate-x-full')) {
+                toggleSidebar();
+            }
+        }
+
+        
+        // Custom Toast Notification Function (Pengganti alert)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = 'bg-white';
+            let iconClass = 'fa-circle-check text-green-500';
+            let borderClass = 'border-l-4 border-green-500';
+            
+            if(type === 'error') {
+                iconClass = 'fa-circle-xmark text-red-500';
+                borderClass = 'border-l-4 border-red-500';
+            } else if(type === 'info') {
+                iconClass = 'fa-circle-info text-blue-500';
+                borderClass = 'border-l-4 border-blue-500';
+            }
+
+            toast.className = `flex items-center gap-3 ${bgClass} ${borderClass} shadow-lg rounded-lg px-4 py-3 min-w-[250px] transform translate-y-10 opacity-0 transition-all duration-300 pointer-events-auto`;
+            
+            toast.innerHTML = `
+                <i class="fa-solid ${iconClass} text-xl"></i>
+                <p class="text-sm font-medium text-gray-800">${message}</p>
+            `;
+            
+            container.appendChild(toast);
+            
+            // Animasi masuk
+            setTimeout(() => {
+                toast.classList.remove('translate-y-10', 'opacity-0');
+            }, 10);
+            
+            // Animasi keluar dan hapus
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 3000); // Tampil selama 3 detik
+        }
+
+        // Fungsi membuka Pop-up Modal (Tambah/Edit)
+        function openModal(modalId, dataName = '') {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('hidden');
+            
+            // Jika yang dibuka adalah form pelanggan
+            if(modalId === 'customer-modal') {
+                const title = document.getElementById('modal-title');
+                const nameInput = document.getElementById('cust-name');
+                if(dataName) {
+                    title.innerText = 'Edit Data Pelanggan'; // Ubah judul jadi Edit
+                    nameInput.value = dataName; // Isi otomatis nama
+                } else {
+                    title.innerText = 'Tambah Pelanggan Baru';
+                    document.getElementById('customer-form').reset(); // Kosongkan form
+                }
+            }
+            
+            // Animasi transisi muncul
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.querySelector('div').classList.remove('scale-95');
+            }, 10);
+        }
+
+        // Fungsi menutup Modal
+        function closeModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.add('opacity-0');
+            modal.querySelector('div').classList.add('scale-95');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // Fungsi Simulasi Simpan Data
+        function saveCustomer() {
+            closeModal('customer-modal');
+            showToast('Data pelanggan berhasil disimpan ke sistem!', 'success');
+        }
+
+        // Fungsi Konfirmasi Hapus
+        let currentDeleteTarget = '';
+        function confirmDelete(name) {
+            currentDeleteTarget = name;
+            document.getElementById('delete-target-name').innerText = name;
+            openModal('delete-modal');
+        }
+
+        // Fungsi Simulasi Eksekusi Hapus
+        function executeDelete() {
+            closeModal('delete-modal');
+            showToast(`Data pelanggan ${currentDeleteTarget} telah dihapus.`, 'success');
+        }
+
+        function filterProperties() {
+            const searchText = document.getElementById('search-property').value.toLowerCase();
+            const filterType = document.getElementById('filter-type').value;
+            const filterPrice = document.getElementById('filter-price').value;
+            
+            const cards = document.querySelectorAll('.property-card');
+            let visibleCount = 0;
+            
+            cards.forEach(card => {
+                // Ambil semua teks yang ada di dalam kartu untuk keperluan pencarian
+                const textContent = card.innerText.toLowerCase();
+                const cardType = card.getAttribute('data-type');
+                const cardPrice = parseInt(card.getAttribute('data-price'));
+                
+                // Cek kriteria
+                let matchSearch = searchText === "" || textContent.includes(searchText);
+                let matchType = filterType === "" || cardType === filterType;
+                let matchPrice = true;
+                
+                if (filterPrice === "bawah500") {
+                    matchPrice = cardPrice < 500000000;
+                } else if (filterPrice === "500-1m") {
+                    matchPrice = cardPrice >= 500000000 && cardPrice <= 1000000000;
+                } else if (filterPrice === "1m-3m") {
+                    matchPrice = cardPrice > 1000000000 && cardPrice <= 3000000000;
+                } else if (filterPrice === "atas3m") {
+                    matchPrice = cardPrice > 3000000000;
+                }
+                
+                // Tampilkan jika semua kriteria cocok (menggunakan flex karena desainnya flexbox column)
+                if (matchSearch && matchType && matchPrice) {
+                    card.style.display = 'flex';
+                    visibleCount++;
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+
+            // Tampilkan pesan kosong jika tidak ada properti yang cocok
+            const noMsg = document.getElementById('no-property-msg');
+            if (visibleCount === 0) {
+                noMsg.classList.remove('hidden');
+            } else {
+                noMsg.classList.add('hidden');
+            }
+        }
+
+        function saveProperty() {
+            closeModal('property-modal');
+            document.getElementById('property-form').reset();
+            showToast('Listing Properti berhasil ditambahkan!', 'success');
+        }
+
+        // Fungsi Simulasi Pagination (Pindah Halaman)
+        function changePage(page) {
+            showToast(`Memuat data pelanggan di halaman ${page}...`, 'info');
+        }
+
+        // Initialize Chart.js
+        document.addEventListener('DOMContentLoaded', function() {
+            const ctx = document.getElementById('leadsChart').getContext('2d');
+            
+            // Gradient for line chart
+            let gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, 'rgba(20, 184, 166, 0.5)'); // Tailwind Teal 500
+            gradient.addColorStop(1, 'rgba(20, 184, 166, 0.0)');
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt'],
+                    datasets: [{
+                        label: 'Prospek Baru',
+                        data: [45, 62, 58, 85, 96, 120],
+                        borderColor: '#14b8a6', // primary-500
+                        backgroundColor: gradient,
+                        borderWidth: 2,
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#14b8a6',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        fill: true,
+                        tension: 0.4
+                    },
+                    {
+                        label: 'Closing (Penjualan)',
+                        data: [12, 19, 15, 22, 25, 28],
+                        borderColor: '#f97316', // orange-500
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#f97316',
+                        pointRadius: 4,
+                        fill: false,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(17, 24, 39, 0.9)',
+                            padding: 10,
+                            cornerRadius: 8,
+                            titleFont: { size: 13 },
+                            bodyFont: { size: 13 }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                borderDash: [2, 4],
+                                color: '#e2e8f0',
+                                drawBorder: false
+                            },
+                            ticks: { color: '#64748b' }
+                        },
+                        x: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: { color: '#64748b' }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index',
+                    },
+                }
+            });
+        });
+    </script>
+</body>
+</html>
