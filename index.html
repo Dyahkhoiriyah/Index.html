@@ -1016,17 +1016,138 @@
         </div>
     </div>
 
+    <!-- Integrasi Firebase Cloud Firestore -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Konfigurasi Database - Akan mendeteksi Canvas otomatis
+        // CATATAN: Jika Anda mengunggah ini ke hosting Anda sendiri, ganti block fallback ini dengan config Firebase Anda.
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "API_KEY_ANDA",
+            authDomain: "PROJECT_ID.firebaseapp.com",
+            projectId: "PROJECT_ID",
+            storageBucket: "PROJECT_ID.appspot.com",
+            messagingSenderId: "SENDER_ID",
+            appId: "APP_ID"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'crs-properti-default';
+
+        // Ekspos fungsi database ke Window agar bisa diakses script reguler
+        window.fsDb = db;
+        window.fsAppId = appId;
+        window.fsCollection = collection;
+        window.fsDoc = doc;
+        window.fsSetDoc = setDoc;
+        window.fsDeleteDoc = deleteDoc;
+        window.fsAddDoc = addDoc;
+        window.isFirebaseReady = false;
+
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Autentikasi gagal:", error);
+            }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                window.currentUser = user;
+                window.isFirebaseReady = true;
+                // Mulai menarik data dari cloud ketika autentikasi berhasil
+                if(typeof window.initDataListeners === 'function') {
+                    window.initDataListeners(db, collection, onSnapshot, appId);
+                }
+            }
+        });
+    </script>
+
     <script>
-        // --- Variabel Manajemen Status DOM Global ---
+        // --- Variabel Manajemen Status & Cloud State ---
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('sidebar-overlay');
         
-        let currentEditRow = null; 
-        let currentAptRow = null; 
-        let currentTransRow = null; 
-        let currentEditPropertyCard = null;
-        
+        let currentCustId = null; 
+        let currentPropId = null; 
+        let currentAptId = null; 
+        let currentTransId = null; 
         let globalDeleteCallback = null;
+
+        // Penyimpanan Data State Lokal (Mirror dari Cloud)
+        window.customersData = [];
+        window.propertiesData = [];
+        window.appointmentsData = [];
+        window.transactionsData = [];
+
+        // --- REAL-TIME CLOUD LISTENERS ---
+        window.initDataListeners = function(db, collection, onSnapshot, appId) {
+            // 1. Data Pelanggan
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'customers'), (snapshot) => {
+                const tbody = document.getElementById('customer-tbody');
+                tbody.innerHTML = '';
+                window.customersData = [];
+                snapshot.forEach(doc => {
+                    const data = { id: doc.id, ...doc.data() };
+                    window.customersData.push(data);
+                    renderCustomerRow(data, tbody);
+                });
+                document.getElementById('no-customer-msg').classList.toggle('hidden', window.customersData.length > 0);
+                syncDashboardTable();
+                filterCustomers();
+            });
+
+            // 2. Data Properti
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'properties'), (snapshot) => {
+                const grid = document.getElementById('property-grid');
+                grid.innerHTML = '';
+                window.propertiesData = [];
+                snapshot.forEach(doc => {
+                    const data = { id: doc.id, ...doc.data() };
+                    window.propertiesData.push(data);
+                    renderPropertyCard(data, grid);
+                });
+                document.getElementById('no-property-msg').classList.toggle('hidden', window.propertiesData.length > 0);
+                filterProperties();
+            });
+
+            // 3. Data Jadwal
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'appointments'), (snapshot) => {
+                const list = document.getElementById('appointments-list');
+                list.innerHTML = '';
+                window.appointmentsData = [];
+                snapshot.forEach(doc => {
+                    const data = { id: doc.id, ...doc.data() };
+                    window.appointmentsData.push(data);
+                    renderAppointmentCard(data, list);
+                });
+                document.getElementById('empty-appointments').classList.toggle('hidden', window.appointmentsData.length > 0);
+                updateDashboardStats();
+            });
+
+            // 4. Data Transaksi
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'transactions'), (snapshot) => {
+                const tbody = document.getElementById('transactions-tbody');
+                tbody.innerHTML = '';
+                window.transactionsData = [];
+                snapshot.forEach(doc => {
+                    const data = { id: doc.id, ...doc.data() };
+                    window.transactionsData.push(data);
+                    renderTransactionRow(data, tbody);
+                });
+                document.getElementById('no-transaction-msg').classList.toggle('hidden', window.transactionsData.length > 0);
+            });
+        };
 
         // --- UI & Navigasi Utama ---
         function toggleSidebar() {
@@ -1105,7 +1226,6 @@
             setTimeout(() => modal.classList.add('hidden'), 300);
         }
 
-        // --- SISTEM PENGHAPUSAN TERPUSAT ---
         function confirmGlobalDelete(targetName, callback) {
             document.getElementById('delete-target-name').innerText = targetName;
             globalDeleteCallback = callback;
@@ -1113,13 +1233,8 @@
         }
 
         function executeGlobalDelete() {
-            if (globalDeleteCallback) {
-                globalDeleteCallback();
-            }
+            if (globalDeleteCallback) globalDeleteCallback();
             closeModal('delete-modal');
-            showToast('Data berhasil dihapus dari sistem secara permanen.', 'success');
-            updateDashboardStats();
-            syncDashboardTable();
         }
 
         // --- OTENTIKASI SISTEM ---
@@ -1136,175 +1251,149 @@
                 document.getElementById('dashboard-container').classList.remove('hidden');
                 document.getElementById('dashboard-container').classList.add('flex');
                 btn.innerHTML = originalContent; btn.disabled = false; btn.classList.remove('opacity-75');
-                syncDashboardTable(); 
+                
+                // Hapus data dummy saat pertama kali masuk agar tidak kedip jika cloud belum siap
+                document.getElementById('customer-tbody').innerHTML = '';
+                document.getElementById('property-grid').innerHTML = '';
+                document.getElementById('appointments-list').innerHTML = '';
+                document.getElementById('transactions-tbody').innerHTML = '';
+                
                 switchView('dashboard');
-                showToast('Autentikasi Berhasil. Selamat Datang!', 'success');
+                showToast('Autentikasi Berhasil. Terhubung ke Cloud.', 'success');
             }, 1000); 
         }
 
         function executeLogout() {
             closeModal('logout-modal');
             setTimeout(() => {
-                document.getElementById('dashboard-container').classList.add('hidden');
-                document.getElementById('dashboard-container').classList.remove('flex');
-                document.getElementById('login-container').classList.remove('hidden');
-                document.getElementById('login-container').classList.add('flex');
-                showToast('Sesi diakhiri secara aman.', 'info');
+                window.location.reload(); // Refresh untuk membersihkan memori secara aman
             }, 400);
         }
 
         // --- SINKRONISASI DASBOR ---
         function updateDashboardStats() {
-            const rows = document.querySelectorAll('#customer-tbody tr');
-            document.getElementById('sidebar-customer-count').innerText = rows.length;
-            document.getElementById('stat-total-leads').innerText = rows.length;
+            document.getElementById('sidebar-customer-count').innerText = window.customersData.length;
+            document.getElementById('stat-total-leads').innerText = window.customersData.length;
             
             let hot = 0, closing = 0;
-            document.querySelectorAll('#customer-tbody .cust-td-status').forEach(td => {
-                if(td.innerText.includes('Hot Lead')) hot++;
-                if(td.innerText.includes('Closing')) closing++;
+            window.customersData.forEach(c => {
+                if(c.statusVal === 'Hot Lead') hot++;
+                if(c.statusVal === 'Closing') closing++;
             });
             document.getElementById('stat-hot-leads').innerText = hot;
             document.getElementById('stat-closing').innerText = closing;
-            
-            const apts = document.querySelectorAll('#appointments-list > div').length;
-            document.getElementById('stat-appointments').innerText = apts;
+            document.getElementById('stat-appointments').innerText = window.appointmentsData.length;
         }
 
         function syncDashboardTable() {
             const dashBody = document.getElementById('dashboard-tbody');
             if(!dashBody) return;
             dashBody.innerHTML = '';
-            const rows = document.querySelectorAll('#customer-tbody tr');
-            let count = 0;
-            rows.forEach(row => {
-                if(count < 4 && row.style.display !== 'none') { 
-                    // Pada dasbor utama, kita sembunyikan cell aksi & alamat agar ringkas
-                    const clonedRow = row.cloneNode(true);
-                    clonedRow.querySelector('td:nth-child(3)').remove(); // Hapus Alamat
-                    clonedRow.querySelector('td:nth-child(4)').remove(); // Hapus Budget
-                    clonedRow.querySelector('td:last-child').remove(); // Hapus Aksi
-                    dashBody.appendChild(clonedRow);
-                    count++;
-                }
+            
+            window.customersData.slice(0, 4).forEach(c => {
+                const initials = c.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+                let colorTheme = c.statusVal === 'Hot Lead' ? 'orange' : (c.statusVal === 'Negosiasi' ? 'yellow' : (c.statusVal === 'Closing' ? 'green' : 'blue'));
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap"><div class="flex items-center gap-3"><div class="h-9 w-9 rounded-full bg-${colorTheme}-100 text-${colorTheme}-600 flex items-center justify-center font-bold shadow-sm">${initials}</div><div><div class="font-semibold text-gray-900">${c.name}</div><div class="text-xs text-gray-500">Masuk: ${c.dateStr}</div></div></div></td>
+                    <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900">${c.phone}</div><div class="text-xs text-gray-500">${c.email}</div></td>
+                    <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900">${c.interest}</div></td>
+                    <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-${colorTheme}-100 text-${colorTheme}-800"><span class="w-1.5 h-1.5 bg-${colorTheme}-500 rounded-full mr-1.5"></span> ${c.statusVal}</span></td>
+                `;
+                dashBody.appendChild(tr);
             });
             updateDashboardStats();
         }
 
-        // --- MODUL 1: DATA PELANGGAN LENGKAP (Termasuk Alamat) ---
-        function openCustomerModal(btn = null) {
-            currentEditRow = null;
+        // --- MODUL 1: DATA PELANGGAN LENGKAP ---
+        function renderCustomerRow(data, container) {
+            const initials = data.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+            let colorTheme = data.statusVal === 'Hot Lead' ? 'orange' : (data.statusVal === 'Negosiasi' ? 'yellow' : (data.statusVal === 'Closing' ? 'green' : 'blue'));
+            let statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-${colorTheme}-100 text-${colorTheme}-800 border border-${colorTheme}-200"><span class="w-1.5 h-1.5 bg-${colorTheme}-500 rounded-full mr-1.5"></span> ${data.statusVal}</span>`;
+            let truncatedAddress = data.address.length > 35 ? data.address.substring(0, 32) + "..." : data.address;
+
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-gray-50 transition-colors animate-fade-in';
+            tr.setAttribute('data-id', data.id);
+            
+            tr.innerHTML = `
+                <td class="px-6 py-4 whitespace-nowrap"><div class="flex items-center gap-3"><div class="h-9 w-9 rounded-full bg-${colorTheme}-100 text-${colorTheme}-600 flex items-center justify-center font-bold shadow-sm">${initials}</div><div><div class="font-semibold text-gray-900 cust-td-name">${data.name}</div><div class="text-xs text-gray-500">Masuk: ${data.dateStr}</div></div></div></td>
+                <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900 cust-td-phone">${data.phone}</div><div class="text-xs text-gray-500 cust-td-email">${data.email}</div></td>
+                <td class="px-6 py-4 max-w-[200px] truncate cust-td-address" title="${data.address}">${truncatedAddress}</td>
+                <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900 cust-td-interest">${data.interest}</div></td>
+                <td class="px-6 py-4 whitespace-nowrap"><div class="font-medium text-gray-900 cust-td-budget">${data.budget}</div></td>
+                <td class="px-6 py-4 whitespace-nowrap cust-td-status">${statusBadge}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-center">
+                    <button onclick="window.open('https://wa.me/62${data.phone.replace(/^0+/, '')}', '_blank')" class="text-gray-400 hover:text-green-600 mx-1" title="WhatsApp"><i class="fa-brands fa-whatsapp text-lg"></i></button>
+                    <button onclick="openCustomerModal('${data.id}')" class="text-gray-400 hover:text-blue-600 mx-1" title="Edit"><i class="fa-regular fa-pen-to-square text-lg"></i></button>
+                    <button onclick="deleteCustomer('${data.id}', '${data.name}')" class="text-gray-400 hover:text-red-600 mx-1" title="Hapus"><i class="fa-regular fa-trash-can text-lg"></i></button>
+                </td>
+            `;
+            container.appendChild(tr);
+        }
+
+        function openCustomerModal(id = null) {
+            currentCustId = id;
             const form = document.getElementById('customer-form');
             document.getElementById('modal-title').innerText = 'Form Pelanggan Baru';
             form.reset();
 
-            if (btn) {
-                let row = btn.closest('tr');
-                let phone = row.querySelector('.cust-td-phone').innerText;
-                
-                const allRows = document.querySelectorAll('#customer-tbody tr');
-                for(let r of allRows) {
-                    if(r.querySelector('.cust-td-phone').innerText === phone) {
-                        currentEditRow = r; break;
-                    }
+            if (id) {
+                const c = window.customersData.find(x => x.id === id);
+                if(c) {
+                    document.getElementById('modal-title').innerText = 'Edit Data Prospek';
+                    document.getElementById('cust-name').value = c.name;
+                    document.getElementById('cust-phone').value = c.phone;
+                    document.getElementById('cust-email').value = c.email === '-' ? '' : c.email;
+                    document.getElementById('cust-address').value = c.address === '-' ? '' : c.address;
+                    document.getElementById('cust-interest').value = c.interest;
+                    
+                    const budgetSel = document.getElementById('cust-budget');
+                    Array.from(budgetSel.options).forEach((opt, idx) => { if(opt.text === c.budget) budgetSel.selectedIndex = idx; });
+                    document.getElementById('cust-status').value = c.statusVal;
                 }
-                if(!currentEditRow) currentEditRow = row;
-                
-                document.getElementById('modal-title').innerText = 'Edit Data Prospek';
-                document.getElementById('cust-name').value = currentEditRow.querySelector('.cust-td-name').innerText;
-                document.getElementById('cust-phone').value = currentEditRow.querySelector('.cust-td-phone').innerText;
-                
-                const email = currentEditRow.querySelector('.cust-td-email').innerText;
-                document.getElementById('cust-email').value = email === '-' ? '' : email;
-                
-                // Mengambil alamat dari attribute title atau innerText
-                const addressEl = currentEditRow.querySelector('.cust-td-address');
-                document.getElementById('cust-address').value = addressEl.getAttribute('title') || addressEl.innerText;
-                
-                document.getElementById('cust-interest').value = currentEditRow.querySelector('.cust-td-interest').innerText;
-                
-                const budgetText = currentEditRow.querySelector('.cust-td-budget').innerText;
-                const budgetSel = document.getElementById('cust-budget');
-                Array.from(budgetSel.options).forEach((opt, idx) => { if(opt.text === budgetText) budgetSel.selectedIndex = idx; });
-                
-                const statusText = currentEditRow.querySelector('.cust-td-status').innerText.trim();
-                const statusSel = document.getElementById('cust-status');
-                Array.from(statusSel.options).forEach((opt, idx) => { if(opt.value.includes(statusText) || opt.text.includes(statusText)) statusSel.selectedIndex = idx; });
             }
             openModal('customer-modal');
         }
 
-        function saveCustomer() {
-            const name = document.getElementById('cust-name').value;
-            const phone = document.getElementById('cust-phone').value;
-            const email = document.getElementById('cust-email').value || '-';
-            const address = document.getElementById('cust-address').value || '-';
-            const interest = document.getElementById('cust-interest').value;
-            const budget = document.getElementById('cust-budget').options[document.getElementById('cust-budget').selectedIndex].text;
-            const statusFull = document.getElementById('cust-status').options[document.getElementById('cust-status').selectedIndex].text;
-            const statusVal = document.getElementById('cust-status').value; // Mengambil value untuk display agar lebih pendek (misal: 'Hot Lead' daripada 'Hot Lead (Potensial)')
-            
-            const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-            let colorTheme = statusVal === 'Hot Lead' ? 'orange' : (statusVal === 'Negosiasi' ? 'yellow' : (statusVal === 'Closing' ? 'green' : 'blue'));
-            let statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-${colorTheme}-100 text-${colorTheme}-800 border border-${colorTheme}-200"><span class="w-1.5 h-1.5 bg-${colorTheme}-500 rounded-full mr-1.5"></span> ${statusVal}</span>`;
+        async function saveCustomer() {
+            if (!window.isFirebaseReady) return showToast('Sistem belum terhubung ke Cloud!', 'error');
 
-            // Helper untuk memotong alamat yang panjang di UI agar tabel tetap rapi
-            let truncatedAddress = address.length > 35 ? address.substring(0, 32) + "..." : address;
+            const data = {
+                name: document.getElementById('cust-name').value,
+                phone: document.getElementById('cust-phone').value,
+                email: document.getElementById('cust-email').value || '-',
+                address: document.getElementById('cust-address').value || '-',
+                interest: document.getElementById('cust-interest').value,
+                budget: document.getElementById('cust-budget').options[document.getElementById('cust-budget').selectedIndex].text,
+                statusVal: document.getElementById('cust-status').value,
+                dateStr: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+            };
 
-            if (currentEditRow) {
-                currentEditRow.querySelector('.cust-td-name').innerText = name;
-                currentEditRow.querySelector('.cust-td-phone').innerText = phone;
-                currentEditRow.querySelector('.cust-td-email').innerText = email;
-                
-                const addrCell = currentEditRow.querySelector('.cust-td-address');
-                addrCell.innerText = truncatedAddress;
-                addrCell.setAttribute('title', address); // Simpan aslinya di title
-
-                currentEditRow.querySelector('.cust-td-interest').innerText = interest;
-                currentEditRow.querySelector('.cust-td-budget').innerText = budget;
-                currentEditRow.querySelector('.cust-td-status').innerHTML = statusBadge;
-                
-                const circle = currentEditRow.querySelector('.rounded-full');
-                circle.innerText = initials;
-                circle.className = `h-9 w-9 rounded-full bg-${colorTheme}-100 text-${colorTheme}-600 flex items-center justify-center font-bold shadow-sm`;
-                
-                showToast('Informasi klien berhasil diperbarui!', 'success');
-            } else {
-                const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-                const tr = document.createElement('tr');
-                tr.className = 'hover:bg-gray-50 transition-colors animate-fade-in bg-green-50';
-                setTimeout(()=> tr.classList.remove('bg-green-50'), 2000);
-                
-                tr.innerHTML = `
-                    <td class="px-6 py-4 whitespace-nowrap"><div class="flex items-center gap-3"><div class="h-9 w-9 rounded-full bg-${colorTheme}-100 text-${colorTheme}-600 flex items-center justify-center font-bold shadow-sm">${initials}</div><div><div class="font-semibold text-gray-900 cust-td-name">${name}</div><div class="text-xs text-gray-500">Masuk: ${today}</div></div></div></td>
-                    <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900 cust-td-phone">${phone}</div><div class="text-xs text-gray-500 cust-td-email">${email}</div></td>
-                    <td class="px-6 py-4 max-w-[200px] truncate cust-td-address" title="${address}">${truncatedAddress}</td>
-                    <td class="px-6 py-4 whitespace-nowrap"><div class="text-gray-900 cust-td-interest">${interest}</div></td>
-                    <td class="px-6 py-4 whitespace-nowrap"><div class="font-medium text-gray-900 cust-td-budget">${budget}</div></td>
-                    <td class="px-6 py-4 whitespace-nowrap cust-td-status">${statusBadge}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-center">
-                        <button onclick="window.open('https://wa.me/62${phone.replace(/^0+/, '')}', '_blank')" class="text-gray-400 hover:text-green-600 mx-1" title="WhatsApp"><i class="fa-brands fa-whatsapp text-lg"></i></button>
-                        <button onclick="openCustomerModal(this)" class="text-gray-400 hover:text-blue-600 mx-1" title="Edit"><i class="fa-regular fa-pen-to-square text-lg"></i></button>
-                        <button onclick="deleteCustomer(this, '${name}')" class="text-gray-400 hover:text-red-600 mx-1" title="Hapus"><i class="fa-regular fa-trash-can text-lg"></i></button>
-                    </td>
-                `;
-                document.getElementById('customer-tbody').prepend(tr);
-                showToast('Prospek baru berhasil dicatat di sistem.', 'success');
+            try {
+                if (currentCustId) {
+                    await window.fsSetDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'customers', currentCustId), data, { merge: true });
+                    showToast('Informasi klien berhasil diperbarui!', 'success');
+                } else {
+                    await window.fsAddDoc(window.fsCollection(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'customers'), data);
+                    showToast('Prospek tersimpan ke Cloud.', 'success');
+                }
+                closeModal('customer-modal');
+            } catch (e) {
+                showToast('Gagal menyimpan ke Cloud.', 'error');
+                console.error(e);
             }
-            
-            syncDashboardTable(); 
-            closeModal('customer-modal');
         }
 
-        function deleteCustomer(btn, name) {
-            let phone = btn.closest('tr').querySelector('.cust-td-phone').innerText;
-            let targetRow = null;
-            for(let r of document.querySelectorAll('#customer-tbody tr')) {
-                if(r.querySelector('.cust-td-phone').innerText === phone) { targetRow = r; break; }
-            }
-            
-            confirmGlobalDelete("Profil: " + name, () => {
-                if(targetRow) targetRow.remove();
+        function deleteCustomer(id, name) {
+            if (!window.isFirebaseReady) return;
+            confirmGlobalDelete("Profil: " + name, async () => {
+                try {
+                    await window.fsDeleteDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'customers', id));
+                    showToast('Data berhasil dihapus secara permanen.', 'success');
+                } catch(e) {
+                    showToast('Gagal menghapus data.', 'error');
+                }
             });
         }
 
@@ -1316,7 +1405,7 @@
             
             rows.forEach(row => {
                 const text = row.innerText.toLowerCase();
-                const addrTitle = row.querySelector('.cust-td-address').getAttribute('title').toLowerCase(); // Include full address in search
+                const addrTitle = row.querySelector('.cust-td-address').getAttribute('title').toLowerCase(); 
                 const rowStatus = row.querySelector('.cust-td-status').innerText.toLowerCase();
                 
                 if ((search === "" || text.includes(search) || addrTitle.includes(search)) && (status === "" || rowStatus.includes(status))) {
@@ -1330,183 +1419,171 @@
 
         function exportCSV() {
             let csv = "Nama,Kontak Telepon,Email,Alamat Domisili,Minat Properti,Anggaran Tersedia,Status Prospek\n";
-            document.querySelectorAll('#customer-tbody tr').forEach(row => {
-                if(row.style.display !== 'none') {
-                    const n = row.querySelector('.cust-td-name').innerText;
-                    const p = row.querySelector('.cust-td-phone').innerText;
-                    const e = row.querySelector('.cust-td-email').innerText;
-                    const a = row.querySelector('.cust-td-address').getAttribute('title').replace(/"/g, '""'); // Escape quotes
-                    const i = row.querySelector('.cust-td-interest').innerText;
-                    const b = row.querySelector('.cust-td-budget').innerText;
-                    const s = row.querySelector('.cust-td-status').innerText.trim();
-                    csv += `"${n}","${p}","${e}","${a}","${i}","${b}","${s}"\n`;
-                }
+            window.customersData.forEach(c => {
+                const a = c.address.replace(/"/g, '""'); 
+                csv += `"${c.name}","${c.phone}","${c.email}","${a}","${c.interest}","${c.budget}","${c.statusVal}"\n`;
             });
             const link = document.createElement("a");
             link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8," + csv));
             link.setAttribute("download", "Database_Pelanggan_PropCRS.csv");
             document.body.appendChild(link); link.click(); document.body.removeChild(link);
-            showToast('Dokumen CSV berhasil di-generate dan diunduh!', 'success');
+            showToast('Dokumen CSV berhasil diunduh!', 'success');
         }
 
-        // --- MODUL 2: KATALOG PROPERTI (PROFESIONAL & PREMIUM) ---
+        // --- MODUL 2: KATALOG PROPERTI ---
+        function renderPropertyCard(data, container) {
+            const formatRp = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(data.price);
+            let badgeBg = data.status === 'Tersedia' ? 'bg-green-500' : (data.status === 'Terjual' ? 'bg-red-500' : 'bg-blue-500');
+
+            const card = document.createElement('div');
+            card.className = "property-card bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col group premium-card transition-all duration-300 relative animate-slide-down";
+            card.setAttribute('data-id', data.id);
+            card.setAttribute('data-type', data.type);
+            card.setAttribute('data-status', data.status);
+            
+            card.innerHTML = `
+                <div class="relative h-56 w-full overflow-hidden bg-gray-200">
+                    <img src="${data.imgUrl}" alt="Property" class="prop-img w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-in-out">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80"></div>
+                    
+                    <div class="absolute top-3 left-3 flex gap-2">
+                        <span class="prop-status-badge ${badgeBg} text-white text-xs font-bold px-3 py-1 rounded-full shadow-md uppercase tracking-wide">${data.status}</span>
+                        <span class="bg-gray-900/70 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full border border-gray-600/50">${data.type}</span>
+                    </div>
+
+                    <div class="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                        <button onclick="openPropertyModal('${data.id}', event)" class="bg-white/90 backdrop-blur-md text-blue-600 h-9 w-9 rounded-full shadow-lg hover:bg-white hover:text-blue-700 flex items-center justify-center transition-all" title="Edit Listing"><i class="fa-solid fa-pen text-sm"></i></button>
+                        <button onclick="deleteProperty('${data.id}', '${data.name.replace(/'/g, "\\'")}', event)" class="bg-white/90 backdrop-blur-md text-red-600 h-9 w-9 rounded-full shadow-lg hover:bg-white hover:text-red-700 flex items-center justify-center transition-all" title="Hapus Listing"><i class="fa-solid fa-trash text-sm"></i></button>
+                    </div>
+                    <div onclick="toggleFavorite(this, event)" class="absolute z-10 bottom-3 right-3 text-white bg-white/20 p-2 rounded-full hover:bg-white/40 cursor-pointer backdrop-blur-md flex items-center justify-center h-10 w-10 shadow-lg border border-white/30"><i class="fa-regular fa-heart text-lg"></i></div>
+                </div>
+                
+                <div class="p-5 flex-1 flex flex-col relative bg-white">
+                    <h3 class="text-2xl font-extrabold text-primary-600 mb-1 tracking-tight">${formatRp}</h3>
+                    <p class="text-gray-900 font-bold text-base mb-1 line-clamp-1 prop-title-display">${data.name}</p>
+                    <p class="text-gray-500 text-sm mb-4 flex items-center"><i class="fa-solid fa-location-dot mr-1.5 text-red-400"></i> <span class="truncate prop-loc-display">${data.location}</span></p>
+                    
+                    <div class="grid grid-cols-3 gap-3 text-gray-700 text-sm border-y border-gray-100 py-4 mt-auto mb-4 bg-gray-50/50 rounded-lg">
+                        <div class="flex flex-col items-center justify-center" title="Kamar Tidur"><i class="fa-solid fa-bed text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold">${data.bed}</span></div>
+                        <div class="flex flex-col items-center justify-center border-x border-gray-200" title="Kamar Mandi"><i class="fa-solid fa-bath text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold">${data.bath}</span></div>
+                        <div class="flex flex-col items-center justify-center" title="Luas (m²)"><i class="fa-solid fa-ruler-combined text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold text-xs">${data.area}</span></div>
+                    </div>
+                    
+                    <div class="flex gap-2">
+                        <button onclick="viewPropertyDetail('${data.id}')" class="flex-1 py-2.5 border border-primary-200 text-primary-700 rounded-lg text-sm font-semibold hover:bg-primary-50 transition-colors">Lihat Detail</button>
+                        <button onclick="shareLink('${data.name.replace(/'/g, "\\'")}')" class="flex-1 py-2.5 bg-primary-600 text-white rounded-lg text-sm font-semibold hover:bg-primary-700 transition-colors flex items-center justify-center gap-2 shadow-sm"><i class="fa-solid fa-share-nodes"></i> Bagikan</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        }
+
+        // Kompres Gambar sebelum disimpan ke database (menghindari limit payload)
         function previewImage(event) {
+            const file = event.target.files[0];
+            if(!file) return;
             const reader = new FileReader();
-            reader.onload = function() {
-                const output = document.getElementById('prop-img-preview');
-                output.src = reader.result;
-                output.classList.remove('hidden');
-                document.getElementById('prop-upload-placeholder').classList.add('hidden');
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 800; // Kompres ukuran max lebar 800px
+                    const scaleSize = MAX_WIDTH / img.width;
+                    canvas.width = MAX_WIDTH;
+                    canvas.height = img.height * scaleSize;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.6); // Kompresi 60%
+                    const output = document.getElementById('prop-img-preview');
+                    output.src = dataUrl;
+                    output.classList.remove('hidden');
+                    document.getElementById('prop-upload-placeholder').classList.add('hidden');
+                }
+                img.src = e.target.result;
             }
-            if(event.target.files[0]) {
-                reader.readAsDataURL(event.target.files[0]);
-            }
+            reader.readAsDataURL(file);
         }
 
-        function openPropertyModal(btn = null, ev = null) {
+        function openPropertyModal(id = null, ev = null) {
             if (ev) ev.stopPropagation();
-            currentEditPropertyCard = null;
+            currentPropId = id;
             document.getElementById('property-form').reset();
             document.getElementById('prop-img-preview').src = "";
             document.getElementById('prop-img-preview').classList.add('hidden');
             document.getElementById('prop-upload-placeholder').classList.remove('hidden');
             document.getElementById('prop-modal-title').innerText = "Form Listing Properti Baru";
 
-            if (btn) {
-                currentEditPropertyCard = btn.closest('.property-card');
-                document.getElementById('prop-modal-title').innerText = "Edit Spesifikasi Listing";
-                
-                document.getElementById('prop-name').value = currentEditPropertyCard.getAttribute('data-title');
-                document.getElementById('prop-type').value = currentEditPropertyCard.getAttribute('data-type');
-                document.getElementById('prop-status').value = currentEditPropertyCard.getAttribute('data-status');
-                document.getElementById('prop-price').value = currentEditPropertyCard.getAttribute('data-price');
-                document.getElementById('prop-location').value = currentEditPropertyCard.getAttribute('data-loc');
-                document.getElementById('prop-bed').value = currentEditPropertyCard.getAttribute('data-bed');
-                document.getElementById('prop-bath').value = currentEditPropertyCard.getAttribute('data-bath');
-                document.getElementById('prop-area').value = currentEditPropertyCard.getAttribute('data-area');
-                document.getElementById('prop-desc').value = currentEditPropertyCard.getAttribute('data-desc') || '';
-                
-                const imgSrc = currentEditPropertyCard.getAttribute('data-img');
-                document.getElementById('prop-img-preview').src = imgSrc;
-                document.getElementById('prop-img-preview').classList.remove('hidden');
-                document.getElementById('prop-upload-placeholder').classList.add('hidden');
+            if (id) {
+                const p = window.propertiesData.find(x => x.id === id);
+                if (p) {
+                    document.getElementById('prop-modal-title').innerText = "Edit Spesifikasi Listing";
+                    document.getElementById('prop-name').value = p.name;
+                    document.getElementById('prop-type').value = p.type;
+                    document.getElementById('prop-status').value = p.status;
+                    document.getElementById('prop-price').value = p.price;
+                    document.getElementById('prop-location').value = p.location;
+                    document.getElementById('prop-bed').value = p.bed === '-' ? '' : p.bed;
+                    document.getElementById('prop-bath').value = p.bath === '-' ? '' : p.bath;
+                    document.getElementById('prop-area').value = p.area === '-' ? '' : p.area;
+                    document.getElementById('prop-desc').value = p.desc;
+                    
+                    if (p.imgUrl) {
+                        document.getElementById('prop-img-preview').src = p.imgUrl;
+                        document.getElementById('prop-img-preview').classList.remove('hidden');
+                        document.getElementById('prop-upload-placeholder').classList.add('hidden');
+                    }
+                }
             }
             openModal('property-modal');
         }
 
-        function saveProperty() {
-            const name = document.getElementById('prop-name').value;
-            const typeSelect = document.getElementById('prop-type');
-            const type = typeSelect.value;
-            const statusSelect = document.getElementById('prop-status');
-            const status = statusSelect.value;
-            const price = parseInt(document.getElementById('prop-price').value);
-            const location = document.getElementById('prop-location').value;
-            const bed = document.getElementById('prop-bed').value || '-';
-            const bath = document.getElementById('prop-bath').value || '-';
-            const area = document.getElementById('prop-area').value || '-';
-            const desc = document.getElementById('prop-desc').value || 'Tidak ada deskripsi rinci untuk properti ini.';
+        async function saveProperty() {
+            if (!window.isFirebaseReady) return showToast('Sistem belum terhubung ke Cloud!', 'error');
+
+            const imgPreview = document.getElementById('prop-img-preview').src;
+            let finalImgUrl = imgPreview && imgPreview.startsWith('data:') ? imgPreview : 'https://placehold.co/600x400/14b8a6/ffffff?text=Listing+Baru';
             
-            const formatRp = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price);
-            
-            let imgUrl = currentEditPropertyCard ? currentEditPropertyCard.getAttribute('data-img') : 'https://placehold.co/600x400/14b8a6/ffffff?text=Listing+Baru';
-            const fileInput = document.getElementById('prop-image');
-            if (fileInput.files && fileInput.files[0]) {
-                imgUrl = URL.createObjectURL(fileInput.files[0]);
+            if(currentPropId && (!imgPreview || !imgPreview.startsWith('data:'))) {
+                const existing = window.propertiesData.find(x => x.id === currentPropId);
+                if(existing) finalImgUrl = existing.imgUrl;
             }
-            
-            let badgeBg = status === 'Tersedia' ? 'bg-green-500' : (status === 'Terjual' ? 'bg-red-500' : 'bg-blue-500');
 
-            if (currentEditPropertyCard) {
-                // Update atribut memori DOM
-                currentEditPropertyCard.setAttribute('data-title', name);
-                currentEditPropertyCard.setAttribute('data-type', type);
-                currentEditPropertyCard.setAttribute('data-status', status);
-                currentEditPropertyCard.setAttribute('data-price', price);
-                currentEditPropertyCard.setAttribute('data-loc', location);
-                currentEditPropertyCard.setAttribute('data-bed', bed);
-                currentEditPropertyCard.setAttribute('data-bath', bath);
-                currentEditPropertyCard.setAttribute('data-area', area);
-                currentEditPropertyCard.setAttribute('data-desc', desc);
-                currentEditPropertyCard.setAttribute('data-img', imgUrl);
-                
-                // Update Visual Card
-                currentEditPropertyCard.querySelector('.prop-price-display').innerText = formatRp;
-                currentEditPropertyCard.querySelector('.prop-title-display').innerText = name;
-                currentEditPropertyCard.querySelector('.prop-loc-display').innerHTML = `<i class="fa-solid fa-location-dot mr-1.5 text-red-400"></i> <span class="truncate">${location}</span>`;
-                currentEditPropertyCard.querySelector('.prop-bed-display').innerText = bed;
-                currentEditPropertyCard.querySelector('.prop-bath-display').innerText = bath;
-                currentEditPropertyCard.querySelector('.prop-area-display').innerText = area;
-                currentEditPropertyCard.querySelector('.prop-img').src = imgUrl;
-                
-                const badgeEl = currentEditPropertyCard.querySelector('.prop-status-badge');
-                badgeEl.className = `prop-status-badge ${badgeBg} text-white text-xs font-bold px-3 py-1 rounded-full shadow-md uppercase tracking-wide`;
-                badgeEl.innerText = status;
-                
-                currentEditPropertyCard.querySelector('.prop-type-display').innerText = type;
+            const data = {
+                name: document.getElementById('prop-name').value,
+                type: document.getElementById('prop-type').value,
+                status: document.getElementById('prop-status').value,
+                price: parseInt(document.getElementById('prop-price').value),
+                location: document.getElementById('prop-location').value,
+                bed: document.getElementById('prop-bed').value || '-',
+                bath: document.getElementById('prop-bath').value || '-',
+                area: document.getElementById('prop-area').value || '-',
+                desc: document.getElementById('prop-desc').value || 'Tidak ada deskripsi rinci untuk properti ini.',
+                imgUrl: finalImgUrl
+            };
 
-                showToast('Katalog listing berhasil diupdate!', 'success');
-            } else {
-                const card = `
-                    <div class="property-card bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col group premium-card transition-all duration-300 relative animate-slide-down" 
-                         data-type="${type}" data-price="${price}" data-title="${name}" data-loc="${location}" data-bed="${bed}" data-bath="${bath}" data-area="${area}" data-status="${status}" data-desc="${desc.replace(/"/g, '&quot;')}" data-img="${imgUrl}">
-                        
-                        <div class="relative h-56 w-full overflow-hidden bg-gray-200">
-                            <img src="${imgUrl}" alt="Property" class="prop-img w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-in-out">
-                            <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80"></div>
-                            
-                            <div class="absolute top-3 left-3 flex gap-2">
-                                <span class="prop-status-badge ${badgeBg} text-white text-xs font-bold px-3 py-1 rounded-full shadow-md uppercase tracking-wide">${status}</span>
-                                <span class="bg-gray-900/70 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full border border-gray-600/50 prop-type-display">${type}</span>
-                            </div>
-
-                            <div class="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                <button onclick="openPropertyModal(this, event)" class="bg-white/90 backdrop-blur-md text-blue-600 h-9 w-9 rounded-full shadow-lg hover:bg-white hover:text-blue-700 flex items-center justify-center transition-all" title="Edit Listing"><i class="fa-solid fa-pen text-sm"></i></button>
-                                <button onclick="deleteProperty(this, event)" class="bg-white/90 backdrop-blur-md text-red-600 h-9 w-9 rounded-full shadow-lg hover:bg-white hover:text-red-700 flex items-center justify-center transition-all" title="Hapus Listing"><i class="fa-solid fa-trash text-sm"></i></button>
-                            </div>
-                            <div onclick="toggleFavorite(this, event)" class="absolute z-10 bottom-3 right-3 text-white bg-white/20 p-2 rounded-full hover:bg-white/40 cursor-pointer backdrop-blur-md flex items-center justify-center h-10 w-10 shadow-lg border border-white/30"><i class="fa-regular fa-heart text-lg"></i></div>
-                        </div>
-                        
-                        <div class="p-5 flex-1 flex flex-col relative bg-white">
-                            <h3 class="text-2xl font-extrabold text-primary-600 mb-1 tracking-tight prop-price-display">${formatRp}</h3>
-                            <p class="text-gray-900 font-bold text-base mb-1 line-clamp-1 prop-title-display">${name}</p>
-                            <p class="text-gray-500 text-sm mb-4 prop-loc-display flex items-center"><i class="fa-solid fa-location-dot mr-1.5 text-red-400"></i> <span class="truncate">${location}</span></p>
-                            
-                            <div class="grid grid-cols-3 gap-3 text-gray-700 text-sm border-y border-gray-100 py-4 mt-auto mb-4 bg-gray-50/50 rounded-lg">
-                                <div class="flex flex-col items-center justify-center" title="Kamar Tidur">
-                                    <i class="fa-solid fa-bed text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold prop-bed-display">${bed}</span>
-                                </div>
-                                <div class="flex flex-col items-center justify-center border-x border-gray-200" title="Kamar Mandi">
-                                    <i class="fa-solid fa-bath text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold prop-bath-display">${bath}</span>
-                                </div>
-                                <div class="flex flex-col items-center justify-center" title="Luas (m²)">
-                                    <i class="fa-solid fa-ruler-combined text-gray-400 mb-1.5 text-lg"></i> <span class="font-bold text-xs prop-area-display">${area}</span>
-                                </div>
-                            </div>
-                            
-                            <div class="flex gap-2">
-                                <button onclick="viewPropertyDetail(this)" class="flex-1 py-2.5 border border-primary-200 text-primary-700 rounded-lg text-sm font-semibold hover:bg-primary-50 transition-colors">Lihat Detail</button>
-                                <button onclick="shareLink('${name}')" class="flex-1 py-2.5 bg-primary-600 text-white rounded-lg text-sm font-semibold hover:bg-primary-700 transition-colors flex items-center justify-center gap-2 shadow-sm"><i class="fa-solid fa-share-nodes"></i> Bagikan</button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                document.getElementById('property-grid').insertAdjacentHTML('afterbegin', card);
-                showToast('Listing Properti Premium Ditambahkan!', 'success');
+            try {
+                if (currentPropId) {
+                    await window.fsSetDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'properties', currentPropId), data, { merge: true });
+                    showToast('Katalog listing berhasil diupdate!', 'success');
+                } else {
+                    await window.fsAddDoc(window.fsCollection(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'properties'), data);
+                    showToast('Listing Properti ditambahkan ke Cloud!', 'success');
+                }
+                closeModal('property-modal');
+            } catch(e) {
+                showToast('Gagal menyimpan ke cloud. (File gambar mungkin terlalu besar)', 'error');
             }
-            
-            closeModal('property-modal');
-            filterProperties();
         }
 
-        function deleteProperty(btn, ev) {
+        function deleteProperty(id, title, ev) {
             ev.stopPropagation();
-            let card = btn.closest('.property-card');
-            let title = card.getAttribute('data-title');
-            
-            confirmGlobalDelete("Listing Properti: " + title, () => {
-                card.remove();
-                filterProperties();
+            if (!window.isFirebaseReady) return;
+            confirmGlobalDelete("Listing Properti: " + title, async () => {
+                try {
+                    await window.fsDeleteDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'properties', id));
+                    showToast('Properti dihapus dari cloud.', 'success');
+                } catch(e) { showToast('Gagal menghapus.', 'error'); }
             });
         }
 
@@ -1518,8 +1595,8 @@
             let visibleCount = 0;
             
             cards.forEach(card => {
-                const titleText = card.getAttribute('data-title').toLowerCase();
-                const locText = card.getAttribute('data-loc').toLowerCase();
+                const titleText = card.querySelector('.prop-title-display').innerText.toLowerCase();
+                const locText = card.querySelector('.prop-loc-display').innerText.toLowerCase();
                 const cardType = card.getAttribute('data-type');
                 const cardStatus = card.getAttribute('data-status');
                 
@@ -1533,197 +1610,205 @@
             document.getElementById('no-property-msg').classList.toggle('hidden', visibleCount > 0);
         }
 
-        function viewPropertyDetail(btn) {
-            const card = btn.closest('.property-card');
-            const formatRp = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(card.getAttribute('data-price'));
-            const status = card.getAttribute('data-status');
+        function viewPropertyDetail(id) {
+            const data = window.propertiesData.find(x => x.id === id);
+            if(!data) return;
 
-            document.getElementById('pd-title').innerText = card.getAttribute('data-title');
+            const formatRp = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(data.price);
+
+            document.getElementById('pd-title').innerText = data.name;
             document.getElementById('pd-price').innerText = formatRp;
-            document.getElementById('pd-type').innerText = card.getAttribute('data-type');
-            document.getElementById('pd-location').innerHTML = `<i class="fa-solid fa-location-dot mr-1.5 text-primary-400"></i> ${card.getAttribute('data-loc')}`;
-            document.getElementById('pd-bed').innerText = card.getAttribute('data-bed');
-            document.getElementById('pd-bath').innerText = card.getAttribute('data-bath');
-            document.getElementById('pd-area').innerText = card.getAttribute('data-area');
-            document.getElementById('pd-img').src = card.getAttribute('data-img');
-            document.getElementById('pd-desc').innerText = card.getAttribute('data-desc');
+            document.getElementById('pd-type').innerText = data.type;
+            document.getElementById('pd-location').innerHTML = `<i class="fa-solid fa-location-dot mr-1.5 text-primary-400"></i> ${data.location}`;
+            document.getElementById('pd-bed').innerText = data.bed;
+            document.getElementById('pd-bath').innerText = data.bath;
+            document.getElementById('pd-area').innerText = data.area;
+            document.getElementById('pd-img').src = data.imgUrl;
+            document.getElementById('pd-desc').innerText = data.desc;
             
-            // Set Badges
-            document.getElementById('pd-badge-type').innerText = card.getAttribute('data-type');
+            document.getElementById('pd-badge-type').innerText = data.type;
             const badgeStat = document.getElementById('pd-badge-status');
-            badgeStat.innerText = status;
-            badgeStat.className = `text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm ${status === 'Tersedia' ? 'bg-green-500' : (status === 'Terjual' ? 'bg-red-500' : 'bg-blue-500')}`;
+            badgeStat.innerText = data.status;
+            badgeStat.className = `text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm ${data.status === 'Tersedia' ? 'bg-green-500' : (data.status === 'Terjual' ? 'bg-red-500' : 'bg-blue-500')}`;
 
             openModal('property-detail-modal');
         }
 
         // --- MODUL 3: JADWAL TEMU ---
-        function openAppointmentModal(btn = null) {
-            currentAptRow = null;
+        function renderAppointmentCard(data, container) {
+            const formattedDate = new Date(data.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+            const inisial = data.client.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase();
+            
+            const card = document.createElement('div');
+            card.className = "bg-white p-5 rounded-xl border border-primary-200 shadow-md flex flex-col animate-slide-down appointment-card";
+            card.innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-primary-100 text-primary-600 flex items-center justify-center font-bold">${inisial}</div>
+                        <div><h4 class="font-bold text-gray-900 line-clamp-1">${data.client}</h4><p class="text-xs text-gray-500">Jadwal Temu</p></div>
+                    </div>
+                    <span class="bg-primary-50 text-primary-600 text-xs font-bold px-3 py-1.5 rounded-lg border border-primary-100 shadow-sm">Terjadwal</span>
+                </div>
+                <div class="space-y-3 mb-4 flex-1">
+                    <div class="flex items-center gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-regular fa-calendar text-primary-500 w-4"></i><span class="font-bold">${formattedDate}</span></div>
+                    <div class="flex items-center gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-regular fa-clock text-primary-500 w-4"></i><span class="font-bold">${data.time} WIB</span></div>
+                    <div class="flex items-start gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-solid fa-location-dot text-primary-500 w-4 mt-0.5"></i><span class="line-clamp-2 font-medium">${data.loc}</span></div>
+                </div>
+                <div class="flex gap-2 pt-2 mt-auto">
+                    <button onclick="openAppointmentModal('${data.id}')" class="flex-1 py-2 border border-gray-200 text-gray-700 bg-white rounded-lg text-sm font-bold hover:bg-gray-50 shadow-sm transition-colors">Edit</button>
+                    <button onclick="deleteAppointment('${data.id}', '${data.client}')" class="py-2 px-3 border border-red-200 bg-white text-red-600 rounded-lg text-sm font-bold hover:bg-red-50 shadow-sm transition-colors" title="Batalkan Jadwal"><i class="fa-solid fa-trash-can"></i></button>
+                    <button onclick="window.open('https://wa.me/','_blank')" class="flex-1 py-2 bg-green-500 text-white rounded-lg text-sm font-bold hover:bg-green-600 shadow-sm flex items-center justify-center gap-1.5 transition-colors"><i class="fa-brands fa-whatsapp text-lg"></i> Chat</button>
+                </div>
+            `;
+            container.appendChild(card);
+        }
+
+        function openAppointmentModal(id = null) {
+            currentAptId = id;
             const form = document.getElementById('appointment-form');
             form.reset();
             document.getElementById('apt-modal-title').innerText = "Atur Jadwal Temu Prospek";
 
-            if (btn) {
-                currentAptRow = btn.closest('.appointment-card');
-                document.getElementById('apt-modal-title').innerText = "Edit Jadwal Pertemuan";
-                
-                document.getElementById('apt-client').value = currentAptRow.querySelector('.val-client').innerText;
-                document.getElementById('apt-location').value = currentAptRow.querySelector('.val-loc').innerText;
-                document.getElementById('apt-date').value = currentAptRow.getAttribute('data-rawdate') || '';
-                document.getElementById('apt-time').value = currentAptRow.getAttribute('data-rawtime') || '';
+            if (id) {
+                const a = window.appointmentsData.find(x => x.id === id);
+                if (a) {
+                    document.getElementById('apt-modal-title').innerText = "Edit Jadwal Pertemuan";
+                    document.getElementById('apt-client').value = a.client;
+                    document.getElementById('apt-location').value = a.loc;
+                    document.getElementById('apt-date').value = a.date;
+                    document.getElementById('apt-time').value = a.time;
+                }
             }
             openModal('appointment-modal');
         }
 
-        function saveAppointment() {
-            const client = document.getElementById('apt-client').value;
-            const date = document.getElementById('apt-date').value;
-            const time = document.getElementById('apt-time').value;
-            const loc = document.getElementById('apt-location').value;
+        async function saveAppointment() {
+            if (!window.isFirebaseReady) return showToast('Sistem belum terhubung ke Cloud!', 'error');
+
+            const data = {
+                client: document.getElementById('apt-client').value,
+                date: document.getElementById('apt-date').value,
+                time: document.getElementById('apt-time').value,
+                loc: document.getElementById('apt-location').value
+            };
             
-            const formattedDate = new Date(date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-            
-            if (currentAptRow) {
-                currentAptRow.querySelector('.val-client').innerText = client;
-                currentAptRow.querySelector('.val-date').innerText = formattedDate;
-                currentAptRow.querySelector('.val-time').innerText = time + ' WIB';
-                currentAptRow.querySelector('.val-loc').innerText = loc;
-                
-                currentAptRow.setAttribute('data-rawdate', date);
-                currentAptRow.setAttribute('data-rawtime', time);
-                
-                showToast('Jadwal temu berhasil diperbarui!', 'success');
-            } else {
-                const inisial = client.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase();
-                const card = `
-                    <div class="bg-white p-5 rounded-xl border border-primary-200 shadow-md flex flex-col animate-slide-down appointment-card" data-rawdate="${date}" data-rawtime="${time}">
-                        <div class="flex justify-between items-start mb-4">
-                            <div class="flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-full bg-primary-100 text-primary-600 flex items-center justify-center font-bold">${inisial}</div>
-                                <div><h4 class="font-bold text-gray-900 line-clamp-1 val-client">${client}</h4><p class="text-xs text-gray-500">Jadwal Baru</p></div>
-                            </div>
-                            <span class="bg-primary-50 text-primary-600 text-xs font-bold px-3 py-1.5 rounded-lg border border-primary-100 shadow-sm">Baru Diset</span>
-                        </div>
-                        <div class="space-y-3 mb-4 flex-1">
-                            <div class="flex items-center gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-regular fa-calendar text-primary-500 w-4"></i><span class="font-bold val-date">${formattedDate}</span></div>
-                            <div class="flex items-center gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-regular fa-clock text-primary-500 w-4"></i><span class="font-bold val-time">${time} WIB</span></div>
-                            <div class="flex items-start gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100"><i class="fa-solid fa-location-dot text-primary-500 w-4 mt-0.5"></i><span class="line-clamp-2 val-loc font-medium">${loc}</span></div>
-                        </div>
-                        <div class="flex gap-2 pt-2 mt-auto">
-                            <button onclick="openAppointmentModal(this)" class="flex-1 py-2 border border-gray-200 text-gray-700 bg-white rounded-lg text-sm font-bold hover:bg-gray-50 shadow-sm transition-colors">Edit</button>
-                            <button onclick="deleteAppointment(this)" class="py-2 px-3 border border-red-200 bg-white text-red-600 rounded-lg text-sm font-bold hover:bg-red-50 shadow-sm transition-colors" title="Batalkan Jadwal"><i class="fa-solid fa-trash-can"></i></button>
-                            <button onclick="window.open('https://wa.me/','_blank')" class="flex-1 py-2 bg-green-500 text-white rounded-lg text-sm font-bold hover:bg-green-600 shadow-sm flex items-center justify-center gap-1.5 transition-colors"><i class="fa-brands fa-whatsapp text-lg"></i> Chat</button>
-                        </div>
-                    </div>
-                `;
-                document.getElementById('appointments-list').insertAdjacentHTML('afterbegin', card);
-                showToast('Jadwal meeting berhasil ditambahkan!', 'success');
-            }
-            
-            document.getElementById('empty-appointments').classList.add('hidden');
-            closeModal('appointment-modal');
-            updateDashboardStats();
+            try {
+                if (currentAptId) {
+                    await window.fsSetDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'appointments', currentAptId), data, { merge: true });
+                    showToast('Jadwal temu berhasil diperbarui!', 'success');
+                } else {
+                    await window.fsAddDoc(window.fsCollection(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'appointments'), data);
+                    showToast('Jadwal meeting disinkronkan ke Cloud!', 'success');
+                }
+                closeModal('appointment-modal');
+            } catch(e) { showToast('Gagal menyimpan jadwal.', 'error'); }
         }
 
-        function deleteAppointment(btn) {
-            let card = btn.closest('.appointment-card');
-            let client = card.querySelector('.val-client').innerText;
-            
-            confirmGlobalDelete("Jadwal Temu: " + client, () => {
-                card.remove();
-                if(document.querySelectorAll('#appointments-list .appointment-card').length === 0) {
-                    document.getElementById('empty-appointments').classList.remove('hidden');
-                }
-                updateDashboardStats();
+        function deleteAppointment(id, client) {
+            if (!window.isFirebaseReady) return;
+            confirmGlobalDelete("Jadwal Temu: " + client, async () => {
+                try {
+                    await window.fsDeleteDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'appointments', id));
+                    showToast('Jadwal dibatalkan dan dihapus.', 'success');
+                } catch(e) { showToast('Gagal membatalkan jadwal.', 'error'); }
             });
         }
 
-        // --- MODUL 4: MANAJEMEN TRANSAKSI & HAPUS TRANSAKSI ---
-        function saveTransaction() {
-            const c = document.getElementById('trans-client').value;
-            const p = document.getElementById('trans-property').value;
-            const v = parseInt(document.getElementById('trans-value').value);
-            const k = parseInt(document.getElementById('trans-commission').value);
-            const d = new Date(document.getElementById('trans-date').value).toLocaleDateString('id-ID', {day:'numeric',month:'short',year:'numeric'});
-            const s = document.getElementById('trans-status').value;
+        // --- MODUL 4: MANAJEMEN TRANSAKSI ---
+        function renderTransactionRow(data, container) {
             const formatRp = (num) => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',minimumFractionDigits:0}).format(num);
-            const id = `#INV-2026-${Math.floor(100+Math.random()*900)}`;
-            
-            let sc = s.includes('Lunas') ? 'bg-green-100 text-green-800 border-green-200' : (s.includes('Cicilan') ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : 'bg-blue-100 text-blue-800 border-blue-200');
+            let sc = data.status.includes('Lunas') ? 'bg-green-100 text-green-800 border-green-200' : (data.status.includes('Cicilan') ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : 'bg-blue-100 text-blue-800 border-blue-200');
 
-            const tr = `
-                <tr class="hover:bg-gray-50 transition-colors animate-slide-down bg-green-50">
-                    <td class="px-6 py-4 font-bold text-gray-900">${id}</td>
-                    <td class="px-6 py-4"><div class="text-gray-900 font-bold">${c}</div><div class="text-xs text-gray-500 mt-0.5">${p}</div></td>
-                    <td class="px-6 py-4"><div class="font-bold text-gray-900">${formatRp(v)}</div><div class="text-xs text-green-600 font-semibold mt-1 leading-tight komisi-target" data-komisi="${k}">Komisi Reg: ${formatRp(k)}</div></td>
-                    <td class="px-6 py-4 text-gray-500 font-medium">${d}</td>
-                    <td class="px-6 py-4"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${sc} border">${s}</span></td>
-                    <td class="px-6 py-4 text-center">
-                        <div class="flex items-center justify-center gap-2">
-                            <button onclick="openTransactionDetail(this, '${id}', '${c}', '${p}', ${k})" class="text-primary-700 hover:text-white bg-primary-50 border border-primary-200 hover:bg-primary-600 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center shadow-sm">
-                                <i class="fa-solid fa-file-invoice-dollar mr-1.5"></i> Detail
-                            </button>
-                            <button onclick="deleteTransaction(this, '${id}')" class="text-red-600 hover:text-white bg-red-50 border border-red-200 hover:bg-red-600 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm" title="Hapus Transaksi">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
-                </tr>`;
-            document.getElementById('transactions-tbody').insertAdjacentHTML('afterbegin', tr);
-            setTimeout(()=>document.getElementById('transactions-tbody').firstElementChild.classList.remove('bg-green-50'),2000);
-            
-            document.getElementById('no-transaction-msg').classList.add('hidden');
-            closeModal('transaction-modal');
-            showToast('Invoice & Transaksi berhasil disimpan!', 'success');
+            let tulisanKomisi = `Komisi Reg: ${formatRp(data.commission)}`;
+            if(data.blt && data.blt > 0) {
+                tulisanKomisi += `<br><span class="text-blue-600 mt-0.5 inline-block">Bonus/BLT: ${formatRp(data.blt)}<br><span class="text-gray-500 font-medium italic">(${data.commissionStatus || 'Dalam Proses'})</span></span>`;
+            }
+
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-gray-50 transition-colors animate-fade-in";
+            tr.innerHTML = `
+                <td class="px-6 py-4 font-bold text-gray-900">${data.invId}</td>
+                <td class="px-6 py-4"><div class="text-gray-900 font-bold">${data.client}</div><div class="text-xs text-gray-500 mt-0.5">${data.property}</div></td>
+                <td class="px-6 py-4"><div class="font-bold text-gray-900">${formatRp(data.value)}</div><div class="text-xs text-green-600 font-semibold mt-1 leading-tight">${tulisanKomisi}</div></td>
+                <td class="px-6 py-4 text-gray-500 font-medium">${data.dateStr}</td>
+                <td class="px-6 py-4"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${sc} border">${data.status}</span></td>
+                <td class="px-6 py-4 text-center">
+                    <div class="flex items-center justify-center gap-2">
+                        <button onclick="openTransactionDetail('${data.id}')" class="text-primary-700 hover:text-white bg-primary-50 border border-primary-200 hover:bg-primary-600 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center shadow-sm">
+                            <i class="fa-solid fa-file-invoice-dollar mr-1.5"></i> Detail
+                        </button>
+                        <button onclick="deleteTransaction('${data.id}', '${data.invId}')" class="text-red-600 hover:text-white bg-red-50 border border-red-200 hover:bg-red-600 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm" title="Hapus Transaksi">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </td>
+            `;
+            container.appendChild(tr);
         }
 
-        // FITUR BARU: Menghapus Transaksi
-        function deleteTransaction(btn, invoiceId) {
-            confirmGlobalDelete("Invoice Transaksi: " + invoiceId, () => {
-                const tr = btn.closest('tr');
-                tr.remove();
-                if (document.querySelectorAll('#transactions-tbody tr').length === 0) {
-                    document.getElementById('no-transaction-msg').classList.remove('hidden');
-                }
+        async function saveTransaction() {
+            if (!window.isFirebaseReady) return showToast('Sistem belum terhubung ke Cloud!', 'error');
+            
+            const data = {
+                invId: `#INV-2026-${Math.floor(100+Math.random()*900)}`,
+                client: document.getElementById('trans-client').value,
+                property: document.getElementById('trans-property').value,
+                value: parseInt(document.getElementById('trans-value').value),
+                commission: parseInt(document.getElementById('trans-commission').value),
+                dateStr: new Date(document.getElementById('trans-date').value).toLocaleDateString('id-ID', {day:'numeric',month:'short',year:'numeric'}),
+                status: document.getElementById('trans-status').value,
+                blt: 0,
+                commissionStatus: 'Dalam Proses / Belum Cair'
+            };
+
+            try {
+                await window.fsAddDoc(window.fsCollection(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'transactions'), data);
+                closeModal('transaction-modal');
+                showToast('Invoice & Transaksi tersinkronisasi ke Cloud!', 'success');
+            } catch(e) { showToast('Gagal mencatat transaksi.', 'error'); }
+        }
+
+        function deleteTransaction(id, invoiceId) {
+            if (!window.isFirebaseReady) return;
+            confirmGlobalDelete("Invoice Transaksi: " + invoiceId, async () => {
+                try {
+                    await window.fsDeleteDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'transactions', id));
+                    showToast('Transaksi dihapus dari cloud.', 'success');
+                } catch(e) { showToast('Gagal menghapus.', 'error'); }
             });
         }
 
-        function openTransactionDetail(btn, id, client, prop, komisiAwal) {
-            currentTransRow = btn.closest('tr'); 
-            document.getElementById('detail-inv-id').innerText = id;
-            document.getElementById('detail-client').innerText = client;
-            document.getElementById('detail-property').innerText = prop;
+        function openTransactionDetail(id) {
+            currentTransId = id;
+            const t = window.transactionsData.find(x => x.id === id);
+            if(!t) return;
             
-            const elKomisi = currentTransRow.querySelector('.komisi-target');
-            let komisiReal = elKomisi.getAttribute('data-komisi') || komisiAwal;
-
-            document.getElementById('detail-commission').value = komisiReal;
-            document.getElementById('detail-blt').value = ''; 
+            document.getElementById('detail-inv-id').innerText = t.invId;
+            document.getElementById('detail-client').innerText = t.client;
+            document.getElementById('detail-property').innerText = t.property;
+            document.getElementById('detail-commission').value = t.commission;
+            document.getElementById('detail-blt').value = t.blt > 0 ? t.blt : ''; 
+            
+            const statusSel = document.getElementById('detail-status');
+            Array.from(statusSel.options).forEach((opt, idx) => { if(opt.value === t.commissionStatus) statusSel.selectedIndex = idx; });
             
             openModal('transaction-detail-modal');
         }
 
-        function saveTransactionDetail() {
-            const komisiBaru = document.getElementById('detail-commission').value;
-            const blt = document.getElementById('detail-blt').value;
+        async function saveTransactionDetail() {
+            if (!window.isFirebaseReady) return;
+            
+            const blt = parseInt(document.getElementById('detail-blt').value) || 0;
             const status = document.getElementById('detail-status').value;
             
-            if (currentTransRow) {
-                const elKomisi = currentTransRow.querySelector('.komisi-target');
-                const formatRp = (num) => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',minimumFractionDigits:0}).format(num);
-                
-                let tulisanTarget = `Komisi Reg: ${formatRp(komisiBaru)}`;
-                if(blt && blt > 0) {
-                    tulisanTarget += `<br><span class="text-blue-600 mt-0.5 inline-block">Bonus/BLT: ${formatRp(blt)}<br><span class="text-gray-500 font-medium italic">(${status})</span></span>`;
-                }
-                
-                elKomisi.innerHTML = tulisanTarget;
-                elKomisi.setAttribute('data-komisi', komisiBaru);
-            }
-            
-            closeModal('transaction-detail-modal');
-            showToast('Pencairan Komisi / Bonus Diperbarui!', 'success');
+            try {
+                await window.fsSetDoc(window.fsDoc(window.fsDb, 'artifacts', window.fsAppId, 'public', 'data', 'transactions', currentTransId), {
+                    blt: blt,
+                    commissionStatus: status
+                }, { merge: true });
+                closeModal('transaction-detail-modal');
+                showToast('Pencairan Komisi / Bonus Diperbarui di Cloud!', 'success');
+            } catch(e) { showToast('Gagal update', 'error'); }
         }
 
         // --- PENGATURAN & LAIN-LAIN ---
@@ -1755,7 +1840,7 @@
         }
 
         function shareLink(name) {
-            navigator.clipboard.writeText("Brosur Digital (Internal Copy) | Properti: " + name).then(() => {
+            navigator.clipboard.writeText("Brosur Digital | Properti: " + name).then(() => {
                 showToast(`Link dan rincian brosur '${name}' berhasil disalin ke papan klip!`, 'success');
             }).catch(() => {
                 const el = document.createElement('textarea');
@@ -1766,9 +1851,7 @@
         }
 
         window.onload = function() {
-            syncDashboardTable(); 
-
-            // Render Chart JS (Kinerja Agen/Sistem)
+            // Render Chart JS (Kinerja Agen/Sistem) - Tampilan Visualisasi
             const canvas = document.getElementById('leadsChart');
             if (canvas) {
                 const ctx = canvas.getContext('2d');
